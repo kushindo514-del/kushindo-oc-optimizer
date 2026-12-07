@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.1.4
+// @version      0.1.5
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.1.4';
+  var VERSION = '0.1.5';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
@@ -87,7 +87,7 @@
     }
     function walk(node, key) {
       if (!node || typeof node !== 'object') return;
-      if (/^\\d+$/.test(String(key || ''))) {
+      if (/^\d+$/.test(String(key || ''))) {
         var found = typeof node === 'string' ? node.trim() : pickName(node);
         if (found) names[String(key)] = found;
       }
