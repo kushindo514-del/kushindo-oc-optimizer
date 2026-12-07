@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.1.1
+// @version      0.1.2
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.1.1';
+  var VERSION = '0.1.2';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
@@ -95,40 +95,55 @@
     var key = keyValue();
     if (!key) return Promise.reject(new Error('TornStats API key is missing.'));
     var cached = gmGet(ROSTER_CACHE_KEY, null);
-    if (!force && cached && cached.names && Date.now() - cached.fetchedAt < CACHE_TTL) {
+    if (!force && cached && cached.names && Object.keys(cached.names).length && Date.now() - cached.fetchedAt < CACHE_TTL) {
       state.names = cached.names;
       state.rosterSync = cached.fetchedAt;
       state.rosterWarning = '';
       return Promise.resolve(cached);
     }
-    return new Promise(function (resolve, reject) {
-      GM_xmlhttpRequest({
-        method: 'GET',
-        url: API_BASE + encodeURIComponent(key) + '/faction/roster',
-        timeout: 25000,
-        headers: { Accept: 'application/json' },
-        onload: function (response) {
-          var json;
-          try { json = JSON.parse(response.responseText || '{}'); } catch (e) { reject(new Error('TornStats roster returned invalid JSON.')); return; }
-          if (response.status < 200 || response.status >= 300 || !json.status || !json.members || typeof json.members !== 'object') {
-            reject(new Error((json && json.message) || ('TornStats roster HTTP ' + response.status)));
-            return;
-          }
-          var names = {};
-          Object.keys(json.members).forEach(function (id) {
-            var name = json.members[id] && json.members[id].name;
-            if (typeof name === 'string' && name.trim()) names[id] = name.trim();
-          });
-          var data = { names: names, fetchedAt: Date.now() };
-          gmSet(ROSTER_CACHE_KEY, data);
-          state.names = names;
-          state.rosterSync = data.fetchedAt;
-          state.rosterWarning = '';
-          resolve(data);
-        },
-        onerror: function () { reject(new Error('Could not connect to TornStats roster.')); },
-        ontimeout: function () { reject(new Error('TornStats roster request timed out.')); }
+
+    function requestRoster(version) {
+      return new Promise(function (resolve, reject) {
+        GM_xmlhttpRequest({
+          method: 'GET',
+          url: 'https://www.tornstats.com/api/' + version + '/' + encodeURIComponent(key) + '/faction/roster',
+          timeout: 25000,
+          headers: { Accept: 'application/json' },
+          onload: function (response) {
+            var json;
+            try { json = JSON.parse(response.responseText || '{}'); } catch (e) { reject(new Error('TornStats roster (' + version + ') returned invalid JSON.')); return; }
+            if (response.status < 200 || response.status >= 300 || json.status !== true || !json.members || typeof json.members !== 'object') {
+              reject(new Error((json && json.message) || ('TornStats roster (' + version + ') HTTP ' + response.status)));
+              return;
+            }
+            var names = {};
+            Object.keys(json.members).forEach(function (id) {
+              var member = json.members[id] || {};
+              var name = member.name || member.player_name || member.username;
+              if (typeof name === 'string' && name.trim()) names[String(id)] = name.trim();
+            });
+            if (!Object.keys(names).length) {
+              reject(new Error('TornStats roster (' + version + ') returned no player names.'));
+              return;
+            }
+            resolve({ names: names, fetchedAt: Date.now(), apiVersion: version });
+          },
+          onerror: function () { reject(new Error('Could not connect to TornStats roster (' + version + ').')); },
+          ontimeout: function () { reject(new Error('TornStats roster (' + version + ') request timed out.')); }
+        });
       });
+    }
+
+    return requestRoster('v2').catch(function (v2Error) {
+      return requestRoster('v1').catch(function (v1Error) {
+        throw new Error('Roster lookup failed on v2 and v1. v2: ' + v2Error.message + ' v1: ' + v1Error.message);
+      });
+    }).then(function (data) {
+      gmSet(ROSTER_CACHE_KEY, data);
+      state.names = data.names;
+      state.rosterSync = data.fetchedAt;
+      state.rosterWarning = '';
+      return data;
     });
   }
 
@@ -338,7 +353,7 @@
     if (cached && cached.members) {
       state.data = cached; state.lastSync = cached.fetchedAt; renderAll();
       var age = Date.now() - cached.fetchedAt;
-      status('Loaded cached CPR for ' + Object.keys(cached.members).length + ' members. ' + Object.keys(state.names).length + ' roster names cached. ' + (age < CACHE_TTL ? 'No CPR request was made.' : 'CPR cache is older than 24 hours; refresh when ready.'), age < CACHE_TTL ? 'ok' : 'warn');
+      status('Loaded cached CPR for ' + Object.keys(cached.members).length + ' members. ' + Object.keys(state.names).length + ' roster names cached.' + (state.rosterWarning ? ' Roster lookup: ' + state.rosterWarning : '') + ' ' + (age < CACHE_TTL ? 'No CPR request was made.' : 'CPR cache is older than 24 hours; refresh when ready.'), state.rosterWarning || age >= CACHE_TTL ? 'warn' : 'ok');
     }
   }
 
