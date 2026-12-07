@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.1.2
+// @version      0.1.3
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.1.2';
+  var VERSION = '0.1.3';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
@@ -72,9 +72,45 @@
     if (node) { node.className = 'status ' + (kind || ''); node.textContent = message; }
   }
 
+  function namesFromPayload(payload) {
+    var names = {};
+    function pickName(obj) {
+      if (!obj || typeof obj !== 'object') return '';
+      var direct = obj.name || obj.player_name || obj.username || obj.playerName;
+      if (typeof direct === 'string' && direct.trim()) return direct.trim();
+      var nested = obj.player || obj.user || obj.member;
+      if (nested && typeof nested === 'object') {
+        var value = nested.name || nested.player_name || nested.username;
+        if (typeof value === 'string' && value.trim()) return value.trim();
+      }
+      return '';
+    }
+    function walk(node, key) {
+      if (!node || typeof node !== 'object') return;
+      if (/^\\d+$/.test(String(key || ''))) {
+        var found = pickName(node);
+        if (found) names[String(key)] = found;
+      }
+      if (Array.isArray(node)) {
+        node.forEach(function (item) {
+          if (item && typeof item === 'object') {
+            var id = item.id || item.user_id || item.player_id || item.torn_id;
+            var found = pickName(item);
+            if (id && found) names[String(id)] = found;
+          }
+          walk(item, '');
+        });
+      } else {
+        Object.keys(node).forEach(function (childKey) { walk(node[childKey], childKey); });
+      }
+    }
+    walk(payload, '');
+    return names;
+  }
+
   function normalize(json) {
     if (!json || json.status !== true || !json.members || typeof json.members !== 'object') throw new Error((json && json.message) || 'Unexpected TornStats CPR response.');
-    var members = {};
+    var members = {}, names = namesFromPayload(json.members);
     Object.keys(json.members).forEach(function (id) {
       var source = json.members[id] || {}, scenarios = {};
       Object.keys(source).forEach(function (scenario) {
@@ -88,7 +124,7 @@
       if (Object.keys(scenarios).length) members[id] = scenarios;
     });
     if (!Object.keys(members).length) throw new Error('No usable member CPR data was returned.');
-    return { members: members, fetchedAt: Date.now() };
+    return { members: members, names: names, fetchedAt: Date.now() };
   }
 
   function fetchRoster(force) {
@@ -116,12 +152,9 @@
               reject(new Error((json && json.message) || ('TornStats roster (' + version + ') HTTP ' + response.status)));
               return;
             }
-            var names = {};
-            Object.keys(json.members).forEach(function (id) {
-              var member = json.members[id] || {};
-              var name = member.name || member.player_name || member.username;
-              if (typeof name === 'string' && name.trim()) names[String(id)] = name.trim();
-            });
+            var names = namesFromPayload(json.members);
+            // Some TornStats responses wrap roster data one level deeper.
+            if (!Object.keys(names).length) names = namesFromPayload(json);
             if (!Object.keys(names).length) {
               reject(new Error('TornStats roster (' + version + ') returned no player names.'));
               return;
@@ -169,6 +202,10 @@
             var data = normalize(json);
             gmSet(CACHE_KEY, data);
             state.data = data; state.lastSync = data.fetchedAt;
+            if (data.names && Object.keys(data.names).length) {
+              state.names = Object.assign({}, state.names, data.names);
+              gmSet(ROSTER_CACHE_KEY, { names: state.names, fetchedAt: Date.now(), source: 'cpr-response' });
+            }
             fetchRoster(force).catch(function (e) { state.rosterWarning = e.message; }).then(function () { resolve(data); });
           } catch (e) { reject(e); }
         },
@@ -331,7 +368,8 @@
       fetchCpr(true).then(function (data) {
         state.squads = []; renderAll();
         renderResults();
-        status('CPR refreshed: ' + Object.keys(data.members).length + ' members received. ' + Object.keys(state.names).length + ' player names matched from the TornStats roster.' + (state.rosterWarning ? ' Roster lookup issue: ' + state.rosterWarning : ''), state.rosterWarning ? 'warn' : 'ok');
+        var matchedNames = Object.keys(data.members).filter(function (id) { return !!state.names[id]; }).length;
+        status('CPR refreshed: ' + Object.keys(data.members).length + ' members received. Names matched to CPR members: ' + matchedNames + '.' + (state.rosterWarning ? ' Roster lookup issue: ' + state.rosterWarning : ''), state.rosterWarning && !matchedNames ? 'warn' : 'ok');
       }).catch(function (e) { status(e.message, 'err'); }).finally(function () { state.busy = false; button.disabled = false; });
     });
     // Drag utility panel by its title bar.
