@@ -352,6 +352,39 @@
       '<div class="footer">Version ' + VERSION + ' · TornStats CPR only · No Torn API requests · CPR cache: 24 hours</div></div>';
     document.body.appendChild(root);
 
+    var dockItem = null;
+    function mountDockedWindow() {
+      var chatRoot = document.getElementById('chatRoot');
+      if (!chatRoot) return false;
+      var nativeItem = Array.from(chatRoot.querySelectorAll('[class*="item___"]')).find(function(item) { return item.id !== 'koc-native-dock-item' && item.parentElement; });
+      if (!nativeItem || !nativeItem.parentElement) return false;
+      dockItem = nativeItem.cloneNode(false);
+      dockItem.id = 'koc-native-dock-item';
+      dockItem.removeAttribute('data-pda-chat-id');
+      dockItem.setAttribute('data-koc-dock-item','true');
+      ['transform','transition','transition-duration','z-index'].forEach(function(p){dockItem.style.removeProperty(p);});
+      dockItem.style.setProperty('box-sizing','border-box','important');
+      dockItem.style.setProperty('width','340px','important');
+      dockItem.style.setProperty('min-width','340px','important');
+      dockItem.style.setProperty('max-width','340px','important');
+      dockItem.style.setProperty('flex','0 0 340px','important');
+      dockItem.style.setProperty('margin','0','important');
+      dockItem.style.setProperty('padding','0','important');
+      dockItem.style.setProperty('pointer-events','auto','important');
+      dockItem.appendChild(root);
+      root.classList.add('koc-native-window');
+      root.style.display='flex';
+      nativeItem.parentElement.insertBefore(dockItem,nativeItem.nextSibling);
+      dockItem.style.display='none';
+      return true;
+    }
+    var dockReady = mountDockedWindow();
+    if (!dockReady) {
+      var dockObserver = new MutationObserver(function(){if(mountDockedWindow())dockObserver.disconnect();});
+      dockObserver.observe(document.body,{childList:true,subtree:true});
+      setTimeout(function(){dockObserver.disconnect();},10000);
+    }
+
     var launcher = document.createElement('button');
     launcher.id = 'koc-launcher';
     launcher.textContent = 'OC';
@@ -378,13 +411,14 @@
     }
 
     launcher.addEventListener('click', function () {
-      var opening = root.style.display !== 'flex';
-      root.style.display = opening ? 'flex' : 'none';
-      if (opening) launcher.classList.add('active');
-      else launcher.classList.remove('active');
+      var opening = dockItem ? dockItem.style.display === 'none' : root.style.display !== 'flex';
+      if (dockItem) dockItem.style.display = opening ? 'flex' : 'none';
+      root.style.display = 'flex';
+      if (!dockItem) root.style.display = opening ? 'flex' : 'none';
+      if (opening) launcher.classList.add('active'); else launcher.classList.remove('active');
     });
     root.querySelector('#koc-close').addEventListener('click', function () {
-      root.style.display = 'none';
+      if (dockItem) dockItem.style.display='none'; else root.style.display='none';
       launcher.classList.remove('active');
     });
     root.querySelector('#koc-settings').addEventListener('click', settings);
