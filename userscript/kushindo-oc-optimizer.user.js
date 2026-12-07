@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.1.8
+// @version      0.1.9
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.1.8';
+  var VERSION = '0.1.9';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
@@ -39,6 +39,7 @@
     '.koc-window-shell{flex:0 0 340px;min-width:340px;max-width:340px;height:420px;max-height:70vh;display:flex;position:relative;box-sizing:border-box;margin:0;padding:0}',
     '.koc-window-shell #' + ROOT_ID + '{width:100%;height:100%;min-width:0;max-width:none;max-height:none}',
     '#' + ROOT_ID + ' *{box-sizing:border-box}',
+    '#' + ROOT_ID + ',#' + ROOT_ID + ' *{color:#fff!important}',
     '#' + ROOT_ID + ' .head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;background:#21192a;border-bottom:1px solid #8a7138;flex:none}',
     '#' + ROOT_ID + ' .brand{font-size:15px;font-weight:800;letter-spacing:.3px;color:#d7b45a}',
     '#' + ROOT_ID + ' .sub{font-size:10px;color:#b58bd1;letter-spacing:1px;margin-top:3px}',
@@ -77,8 +78,8 @@
     '#' + ROOT_ID + ' .level-option{display:flex;align-items:center;gap:5px;margin:0;padding:6px 4px;border:1px solid #51452b;border-radius:5px;background:#21192a;color:#f5f1e7;font-size:12px}',
     '#' + ROOT_ID + ' .level-option input{width:auto;margin:0;accent-color:#b58bd1}',
     '#' + ROOT_ID + ' .missing{color:#e4a4a4;font-size:11px}',
-    '#koc-launcher{display:inline-flex;position:relative;align-items:center;justify-content:center;width:38px;min-width:38px;height:38px;margin:0 3px;padding:0;border:1px solid #d7b45a;border-radius:5px;background:linear-gradient(145deg,#30203c,#17121e);color:#d7b45a;font:bold 11px Arial,sans-serif;line-height:1;cursor:pointer;vertical-align:middle;box-shadow:0 2px 7px #0006}',
-    '#koc-launcher:hover{border-color:#f2d27a;background:linear-gradient(145deg,#59451d,#2b2111);color:#ffe39a;box-shadow:0 0 0 2px #d7b45a99,0 0 18px #d7b45acc}',
+    '#koc-launcher{display:inline-flex;position:relative;align-items:center;justify-content:center;width:38px;min-width:38px;height:38px;margin:0 3px;padding:0;border:1px solid #d7b45a;border-radius:5px;background:linear-gradient(145deg,#30203c,#17121e);color:#fff;font:bold 11px Arial,sans-serif;line-height:1;cursor:pointer;vertical-align:middle;box-shadow:0 2px 7px #0006}',
+    '#koc-launcher:hover{border-color:#f2d27a;background:linear-gradient(145deg,#59451d,#2b2111);color:#fff;box-shadow:0 0 0 2px #d7b45a99,0 0 18px #d7b45acc}',
     '#koc-launcher.koc-floating-launcher{position:fixed;right:12px;bottom:8px;z-index:2147482999}'
   ].join('');
 
