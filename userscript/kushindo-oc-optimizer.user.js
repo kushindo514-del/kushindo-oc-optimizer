@@ -434,6 +434,83 @@
       dockItem.style.display='none';
       return true;
     }
+
+    function syncKocDockSlot() {
+      if (!dockItem || !dockItem.isConnected || !chatRoot || document.visibilityState !== 'visible' || !document.hasFocus()) return;
+      var offset = 0;
+      ['people_panel','notes_panel','settings_panel'].forEach(function(id) {
+        var panel = chatRoot.querySelector('[id="' + id + '"]');
+        if (!panel || panel.offsetParent === null) return;
+        var item = panel.closest('[class*="item___"]');
+        if (item && item.classList.contains('pda-floating-window')) return;
+        var rect = (item || panel).getBoundingClientRect();
+        offset += (rect.width || 300) + 3;
+      });
+      var buttons = Array.from(chatRoot.querySelectorAll('[id^="chat_panel_button:"]'));
+      ['kf-native-chat-button','kss-launcher','koc-launcher'].forEach(function(id) {
+        var button = document.getElementById(id);
+        if (button && button.parentElement) buttons.push(button);
+      });
+      buttons.sort(function(a,b) {
+        if (a === b) return 0;
+        return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1;
+      }).reverse().forEach(function(button) {
+        if (button.id === 'koc-launcher') {
+          dockItem.style.setProperty('transform','translateX(-' + offset + 'px)','important');
+          dockItem.style.setProperty('transition-duration','150ms','important');
+          if (dockItem.offsetParent !== null) offset += 343;
+          return;
+        }
+        var channelId = button.id.slice('chat_panel_button:'.length).toLowerCase().trim();
+        if (!channelId || ['people_panel','notes_panel','settings_panel'].indexOf(channelId) !== -1) return;
+        var panel = Array.from(chatRoot.querySelectorAll('[id]')).find(function(el){return el.id.toLowerCase() === channelId;});
+        if (!panel) return;
+        var item = panel.closest('[class*="item___"]');
+        if (!item || item.offsetParent === null || item.classList.contains('pda-floating-window')) return;
+        var box = item.querySelector('[class*="root___Ex8tg"]') || item.firstElementChild;
+        var width = (box && parseInt(box.style.width,10)) || (box && box.offsetWidth) || 300;
+        item.style.setProperty('transform','translateX(-' + offset + 'px)','important');
+        item.style.setProperty('transition-duration','150ms','important');
+        offset += width + 3;
+      });
+    }
+    function scheduleKocDockSlot() {
+      [0,80,220,450].forEach(function(delay){setTimeout(syncKocDockSlot,delay);});
+    }
+    var kocLastActiveItem = null;
+    if (chatRoot) {
+      chatRoot.addEventListener('pointerdown', function(event) {
+        var target = event.target instanceof Element ? event.target : null;
+        if (!target) return;
+        var item = target.closest('[class*="item___"]');
+        if (!item || item === dockItem || !chatRoot.contains(item)) return;
+        kocLastActiveItem = item;
+        requestAnimationFrame(function(){requestAnimationFrame(function(){
+          if (!dockItem || !dockItem.isConnected) return;
+          var z = parseInt(getComputedStyle(item).zIndex,10);
+          dockItem.style.setProperty('position','relative','important');
+          dockItem.style.setProperty('z-index',String((Number.isFinite(z)?z:0)-1),'important');
+        });});
+      }, true);
+      var kocDockObserver = new MutationObserver(function(records) {
+        var changed = records.some(function(record) {
+          if (record.type === 'attributes') {
+            var item = record.target instanceof Element ? record.target.closest('[class*="item___"]') : null;
+            return !!(item && item !== dockItem);
+          }
+          return Array.from(record.addedNodes).concat(Array.from(record.removedNodes)).some(function(node) {
+            return node.nodeType === Node.ELEMENT_NODE &&
+              (node.matches('[class*="item___"]') || node.querySelector('[class*="item___"]'));
+          });
+        });
+        if (changed) scheduleKocDockSlot();
+      });
+      kocDockObserver.observe(chatRoot,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','aria-hidden']});
+    }
+    window.addEventListener('resize',scheduleKocDockSlot);
+    window.addEventListener('focus',scheduleKocDockSlot);
+    document.addEventListener('visibilitychange',scheduleKocDockSlot);
+
     var dockReady = mountDockedWindow();
     if (!dockReady) {
       var dockObserver = new MutationObserver(function(){if(mountDockedWindow())dockObserver.disconnect();});
@@ -472,10 +549,11 @@
       root.style.display = 'flex';
       if (!dockItem) root.style.display = opening ? 'flex' : 'none';
       if (opening) launcher.classList.add('active'); else launcher.classList.remove('active');
+      scheduleKocDockSlot();
     });
     root.querySelector('#koc-close').addEventListener('click', function () {
       if (dockItem) dockItem.style.display='none'; else root.style.display='none';
-      launcher.classList.remove('active');
+      launcher.classList.remove('active'); scheduleKocDockSlot();
     });
     root.querySelector('#koc-settings').addEventListener('click', settings);
     root.querySelector('#koc-select-all').addEventListener('click',function(){state.selectedLevels=DEFAULT_LEVELS.slice();gmSet(LEVELS_KEY,state.selectedLevels);state.plan=[];state.unavailable=[];renderOverview();renderResults();});
