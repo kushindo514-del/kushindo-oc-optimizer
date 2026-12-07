@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.1.9
+// @version      0.2.0
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.1.9';
+  var VERSION = '0.2.0';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
@@ -40,6 +40,9 @@
     '.koc-window-shell #' + ROOT_ID + '{width:100%;height:100%;min-width:0;max-width:none;max-height:none}',
     '#' + ROOT_ID + ' *{box-sizing:border-box}',
     '#' + ROOT_ID + ',#' + ROOT_ID + ' *{color:#fff!important}',
+    '#' + ROOT_ID + ' .brand,#' + ROOT_ID + ' .sub,#' + ROOT_ID + ' .stat b,#' + ROOT_ID + ' .pct,#' + ROOT_ID + ' .squadhead strong,#' + ROOT_ID + ' th,#' + ROOT_ID + ' .icon-btn,#' + ROOT_ID + ' .panel > strong{color:#d7b45a!important}',
+    '#' + ROOT_ID + ' .muted{color:#fff!important}',
+    '#' + ROOT_ID + ' button.gold{color:#17111d!important}',
     '#' + ROOT_ID + ' .head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;background:#21192a;border-bottom:1px solid #8a7138;flex:none}',
     '#' + ROOT_ID + ' .brand{font-size:15px;font-weight:800;letter-spacing:.3px;color:#d7b45a}',
     '#' + ROOT_ID + ' .sub{font-size:10px;color:#b58bd1;letter-spacing:1px;margin-top:3px}',
