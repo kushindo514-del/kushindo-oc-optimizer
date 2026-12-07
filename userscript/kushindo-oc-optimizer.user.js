@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.2.0
+// @version      0.2.1
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.2.0';
+  var VERSION = '0.2.1';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
@@ -51,7 +51,8 @@
     '#' + ROOT_ID + ' .icon-btn:hover{background:#59451d;border-color:#ffe39a;box-shadow:0 0 12px #d7b45a99}',
     '#' + ROOT_ID + ' .close{flex:none;width:28px;height:28px;padding:0;border:1px solid #d7b45a;border-radius:6px;background:#33283d;color:#fff;font:700 21px/24px Arial;cursor:pointer}',
     '#' + ROOT_ID + ' .close:hover{background:#59451d;border-color:#ffe39a;box-shadow:0 0 12px #d7b45a99}',
-    '#' + ROOT_ID + ' .body{padding:13px;overflow:auto;min-height:0;flex:1}',
+    '#' + ROOT_ID + ' .body{padding:13px;overflow:auto;min-height:0;flex:1;max-height:48vh;transition:max-height 160ms ease}',
+    '#' + ROOT_ID + '.koc-expanded .body{max-height:82vh}',
     '#' + ROOT_ID + ' button,#' + ROOT_ID + ' select,#' + ROOT_ID + ' input{font:13px Arial,sans-serif}',
     '#' + ROOT_ID + ' button{border:0;border-radius:6px;padding:9px 11px;background:#33283d;color:#fff8e8;font-weight:700;cursor:pointer}',
     '#' + ROOT_ID + ' button:not(:disabled):hover{filter:brightness(1.12);box-shadow:0 0 0 1px #f2d27a88}',
@@ -400,7 +401,7 @@
     var style = document.createElement('style'); style.textContent = styleText; document.head.appendChild(style);
     var root = document.createElement('div'); root.id = ROOT_ID;
     root.innerHTML =
-      '<div class="head"><div><div class="brand">KUSHINDO OC OPTIMIZER</div><div class="sub">EMPTY HEART. CLEAR MIND. BOUNDLESS SPIRIT.</div></div><div class="head-actions"><button class="icon-btn" id="koc-settings" title="Settings" aria-label="Settings">⚙</button><button class="close" id="koc-close" title="Close window" aria-label="Close window">×</button></div></div>' +
+      '<div class="head"><div><div class="brand">KUSHINDO OC OPTIMIZER</div><div class="sub">EMPTY HEART. CLEAR MIND. BOUNDLESS SPIRIT.</div></div><div class="head-actions"><button class="icon-btn" id="koc-expand" title="Expand window" aria-label="Expand window" aria-expanded="false">⤢</button><button class="icon-btn" id="koc-settings" title="Settings" aria-label="Settings">⚙</button><button class="close" id="koc-close" title="Close window" aria-label="Close window">×</button></div></div>' +
       '<div class="body"><div class="row"><button class="gold" id="koc-generate">BUILD BEST-VALUE PLAN</button><button id="koc-refresh">Refresh CPR</button></div>' +
       '<div id="koc-status" class="status warn">Add your TornStats API key using the gear icon, then refresh CPR.</div><div class="row" id="koc-stats"></div>' +
       '<div class="panel"><strong style="color:#d7b45a">OC difficulty levels</strong><div class="muted small">Select levels to include. All 10 are active by default.</div><div id="koc-levels" class="level-grid"></div><div class="row"><button id="koc-select-all">Select all</button><button id="koc-clear-all">Clear all</button></div><div id="koc-sync" class="muted small" style="margin-top:8px">No CPR data loaded</div></div>' +
@@ -554,6 +555,15 @@
     root.querySelector('#koc-close').addEventListener('click', function () {
       if (dockItem) dockItem.style.display='none'; else root.style.display='none';
       launcher.classList.remove('active'); scheduleKocDockSlot();
+    });
+    root.querySelector('#koc-expand').addEventListener('click', function () {
+      var expanded = root.classList.toggle('koc-expanded');
+      var button = root.querySelector('#koc-expand');
+      button.textContent = expanded ? '⤡' : '⤢';
+      button.title = expanded ? 'Collapse window' : 'Expand window';
+      button.setAttribute('aria-label', button.title);
+      button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+      scheduleKocDockSlot();
     });
     root.querySelector('#koc-settings').addEventListener('click', settings);
     root.querySelector('#koc-select-all').addEventListener('click',function(){state.selectedLevels=DEFAULT_LEVELS.slice();gmSet(LEVELS_KEY,state.selectedLevels);state.plan=[];state.unavailable=[];renderOverview();renderResults();});
