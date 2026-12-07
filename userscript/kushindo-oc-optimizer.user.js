@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.1.3
+// @version      0.1.4
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.1.3';
+  var VERSION = '0.1.4';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
@@ -23,7 +23,7 @@
   var NAME_KEY = 'koc_member_names_v1';
   var CACHE_TTL = 24 * 60 * 60 * 1000;
   var ROOT_ID = 'kushindo-oc-optimizer-root';
-  var state = { data: null, names: {}, scenario: '', squads: [], lastSync: null, busy: false, rosterSync: null, rosterWarning: '' };
+  var state = { data: null, names: {}, scenario: '', squads: [], lastSync: null, busy: false, rosterSync: null, rosterWarning: '', rosterDiagnostic: '' };
 
   function gmGet(key, fallback) { try { var v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch (e) { return fallback; } }
   function gmSet(key, value) { try { GM_setValue(key, value); } catch (e) {} }
@@ -88,7 +88,7 @@
     function walk(node, key) {
       if (!node || typeof node !== 'object') return;
       if (/^\\d+$/.test(String(key || ''))) {
-        var found = pickName(node);
+        var found = typeof node === 'string' ? node.trim() : pickName(node);
         if (found) names[String(key)] = found;
       }
       if (Array.isArray(node)) {
@@ -153,10 +153,14 @@
               return;
             }
             var names = namesFromPayload(json.members);
-            // Some TornStats responses wrap roster data one level deeper.
+            // Some TornStats responses wrap roster data one level deeper or return IDs with string values.
             if (!Object.keys(names).length) names = namesFromPayload(json);
             if (!Object.keys(names).length) {
-              reject(new Error('TornStats roster (' + version + ') returned no player names.'));
+              var firstId = Object.keys(json.members)[0];
+              var firstMember = firstId ? json.members[firstId] : null;
+              var shape = firstMember && typeof firstMember === 'object' ? Object.keys(firstMember).join(', ') : typeof firstMember;
+              state.rosterDiagnostic = 'Roster ' + version + ' response: ' + Object.keys(json.members).length + ' member entries; first ID ' + (firstId || 'none') + '; first entry type ' + (firstMember === null ? 'null' : typeof firstMember) + '; fields: ' + (shape || 'none') + '; top-level fields: ' + Object.keys(json).join(', ');
+              reject(new Error('TornStats roster (' + version + ') returned no recognized names. ' + state.rosterDiagnostic));
               return;
             }
             resolve({ names: names, fetchedAt: Date.now(), apiVersion: version });
@@ -176,6 +180,7 @@
       state.names = data.names;
       state.rosterSync = data.fetchedAt;
       state.rosterWarning = '';
+      state.rosterDiagnostic = '';
       return data;
     });
   }
@@ -369,7 +374,7 @@
         state.squads = []; renderAll();
         renderResults();
         var matchedNames = Object.keys(data.members).filter(function (id) { return !!state.names[id]; }).length;
-        status('CPR refreshed: ' + Object.keys(data.members).length + ' members received. Names matched to CPR members: ' + matchedNames + '.' + (state.rosterWarning ? ' Roster lookup issue: ' + state.rosterWarning : ''), state.rosterWarning && !matchedNames ? 'warn' : 'ok');
+        status('CPR refreshed: ' + Object.keys(data.members).length + ' members received. Names matched to CPR members: ' + matchedNames + '.' + (state.rosterWarning ? ' Roster lookup issue: ' + state.rosterWarning : '') + (state.rosterDiagnostic ? ' Diagnostic: ' + state.rosterDiagnostic : ''), state.rosterWarning && !matchedNames ? 'warn' : 'ok');
       }).catch(function (e) { status(e.message, 'err'); }).finally(function () { state.busy = false; button.disabled = false; });
     });
     // Drag utility panel by its title bar.
