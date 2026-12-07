@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.1.5
+// @version      0.1.6
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.1.5';
+  var VERSION = '0.1.6';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
@@ -33,38 +33,43 @@
   function timeText(t) { return t ? new Date(t).toLocaleString() : 'Never'; }
 
   var styleText = [
-    '#' + ROOT_ID + '{position:fixed;z-index:999999;right:24px;top:90px;width:min(760px,calc(100vw - 32px));max-height:calc(100vh - 120px);overflow:hidden;background:#100d14;color:#f4f0f7;border:1px solid #765b8c;border-radius:9px;box-shadow:0 12px 40px #0009;font:13px/1.35 Arial,sans-serif;display:none}',
+    '#' + ROOT_ID + '{position:fixed;right:18px;bottom:54px;z-index:2147483000;width:370px;max-width:calc(100vw - 36px);height:min(620px,72vh);display:none;flex-direction:column;overflow:hidden;background:#100e14;color:#f5f1e7;border:1px solid #8a7138;border-radius:12px;box-shadow:0 8px 32px #000b;font:13px Arial,sans-serif}',
     '#' + ROOT_ID + ' *{box-sizing:border-box}',
-    '#' + ROOT_ID + ' .head{display:flex;align-items:center;justify-content:space-between;padding:13px 16px;background:#17111e;border-bottom:1px solid #493653;cursor:move}',
-    '#' + ROOT_ID + ' .brand{font-size:17px;font-weight:800;letter-spacing:.7px;color:#d7b45a}',
-    '#' + ROOT_ID + ' .sub{font-size:10px;color:#b58bd1;letter-spacing:1.2px;margin-top:2px}',
-    '#' + ROOT_ID + ' .body{padding:14px;overflow:auto;max-height:calc(100vh - 180px)}',
-    '#' + ROOT_ID + ' button,#' + ROOT_ID + ' select,#' + ROOT_ID + ' input{font:inherit}',
-    '#' + ROOT_ID + ' button{border:1px solid #765b8c;background:#30213e;color:#fff;padding:8px 12px;border-radius:5px;cursor:pointer;font-weight:700}',
-    '#' + ROOT_ID + ' button:hover{background:#49315d;border-color:#d7b45a}',
+    '#' + ROOT_ID + ' .head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;background:#21192a;border-bottom:1px solid #8a7138;flex:none}',
+    '#' + ROOT_ID + ' .brand{font-size:15px;font-weight:800;letter-spacing:.3px;color:#d7b45a}',
+    '#' + ROOT_ID + ' .sub{font-size:10px;color:#b58bd1;letter-spacing:1px;margin-top:3px}',
+    '#' + ROOT_ID + ' .head-actions{display:flex;align-items:center;gap:6px;flex:none}',
+    '#' + ROOT_ID + ' .close{flex:none;width:28px;height:28px;padding:0;border:1px solid #d7b45a;border-radius:6px;background:#33283d;color:#fff;font:700 21px/24px Arial;cursor:pointer}',
+    '#' + ROOT_ID + ' .close:hover{background:#59451d;border-color:#ffe39a;box-shadow:0 0 12px #d7b45a99}',
+    '#' + ROOT_ID + ' .body{padding:13px;overflow:auto;min-height:0;flex:1}',
+    '#' + ROOT_ID + ' button,#' + ROOT_ID + ' select,#' + ROOT_ID + ' input{font:13px Arial,sans-serif}',
+    '#' + ROOT_ID + ' button{border:0;border-radius:6px;padding:9px 11px;background:#33283d;color:#fff8e8;font-weight:700;cursor:pointer}',
+    '#' + ROOT_ID + ' button:not(:disabled):hover{filter:brightness(1.12);box-shadow:0 0 0 1px #f2d27a88}',
+    '#' + ROOT_ID + ' button.gold{background:#d7b45a;color:#17111d}',
     '#' + ROOT_ID + ' button:disabled{opacity:.5;cursor:wait}',
-    '#' + ROOT_ID + ' button.gold{background:#8d6b20;border-color:#d7b45a}',
-    '#' + ROOT_ID + ' input,#' + ROOT_ID + ' select{background:#1b1521;color:#f4f0f7;border:1px solid #5c496b;border-radius:4px;padding:8px;width:100%}',
-    '#' + ROOT_ID + ' label{display:block;color:#d7b45a;font-weight:700;margin:8px 0 5px}',
-    '#' + ROOT_ID + ' .panel{background:#18131d;border:1px solid #392c43;border-radius:6px;padding:12px;margin:10px 0}',
-    '#' + ROOT_ID + ' .row{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-bottom:10px}',
-    '#' + ROOT_ID + ' .stat{background:#211a29;border:1px solid #40304b;border-radius:5px;padding:10px;min-width:100px;flex:1}',
-    '#' + ROOT_ID + ' .stat b{font-size:21px;color:#d7b45a;display:block}',
-    '#' + ROOT_ID + ' .muted{color:#b9aebe}',
-    '#' + ROOT_ID + ' .status{padding:8px 10px;border-radius:4px;background:#211a29;color:#d9cbe2;margin:8px 0}',
+    '#' + ROOT_ID + ' input,#' + ROOT_ID + ' select{width:100%;padding:9px;margin:5px 0 10px;border:1px solid #66552f;border-radius:6px;background:#1b1720;color:#fff}',
+    '#' + ROOT_ID + ' label{display:block;color:#d7c79b;font-size:11px;font-weight:700;margin-top:5px}',
+    '#' + ROOT_ID + ' .panel{background:#1a1620;border:1px solid #51452b;border-radius:7px;padding:9px;margin:7px 0}',
+    '#' + ROOT_ID + ' .row{display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin-bottom:8px}',
+    '#' + ROOT_ID + ' .stat{background:#1a1620;border:1px solid #51452b;border-radius:7px;padding:9px;min-width:calc(50% - 5px);flex:1}',
+    '#' + ROOT_ID + ' .stat b{font-size:18px;color:#d7b45a;display:block}',
+    '#' + ROOT_ID + ' .muted{color:#e0d9c9;font-size:11px}',
+    '#' + ROOT_ID + ' .status{padding:8px;border-radius:6px;background:#241e2a;margin:8px 0;color:#d7cadd;white-space:pre-wrap;overflow-wrap:anywhere}',
     '#' + ROOT_ID + ' .ok{border-left:3px solid #62bd83}',
     '#' + ROOT_ID + ' .warn{border-left:3px solid #d7b45a}',
     '#' + ROOT_ID + ' .err{border-left:3px solid #d96c6c}',
-    '#' + ROOT_ID + ' table{width:100%;border-collapse:collapse;margin-top:8px}',
-    '#' + ROOT_ID + ' th,#' + ROOT_ID + ' td{padding:7px 8px;border-bottom:1px solid #382c40;text-align:left}',
-    '#' + ROOT_ID + ' th{color:#d7b45a;font-size:11px;text-transform:uppercase}',
+    '#' + ROOT_ID + ' table{width:100%;border-collapse:collapse;margin-top:7px;font-size:12px}',
+    '#' + ROOT_ID + ' th,#' + ROOT_ID + ' td{padding:7px 6px;border-bottom:1px solid #51452b;text-align:left}',
+    '#' + ROOT_ID + ' th{color:#d7c79b;font-size:10px;text-transform:uppercase}',
     '#' + ROOT_ID + ' .pct{font-weight:800;color:#d7b45a;text-align:right}',
-    '#' + ROOT_ID + ' .squad{border:1px solid #594366;border-radius:6px;margin:10px 0;overflow:hidden}',
-    '#' + ROOT_ID + ' .squadhead{padding:9px 11px;background:#241a2d;display:flex;justify-content:space-between;gap:10px}',
-    '#' + ROOT_ID + ' .squadbody{padding:4px 10px}',
+    '#' + ROOT_ID + ' .squad{border:1px solid #51452b;border-radius:7px;margin:8px 0;overflow:hidden;background:#1a1620}',
+    '#' + ROOT_ID + ' .squadhead{padding:9px;background:#21192a;display:flex;justify-content:space-between;gap:8px}',
+    '#' + ROOT_ID + ' .squadbody{padding:4px 8px}',
     '#' + ROOT_ID + ' .small{font-size:11px}',
-    '#' + ROOT_ID + ' .footer{color:#9d91a5;font-size:10px;padding-top:10px}',
-    '#koc-launcher{position:fixed;z-index:999998;right:20px;bottom:22px;background:#30213e;color:#d7b45a;border:1px solid #d7b45a;border-radius:6px;padding:10px 13px;font:bold 12px Arial;cursor:pointer;box-shadow:0 4px 14px #0008}'
+    '#' + ROOT_ID + ' .footer{color:#a99eaf;font-size:10px;padding-top:9px}',
+    '#koc-launcher{display:inline-flex;position:relative;align-items:center;justify-content:center;width:38px;min-width:38px;height:38px;margin:0 3px;padding:0;border:1px solid #d7b45a;border-radius:5px;background:linear-gradient(145deg,#30203c,#17121e);color:#d7b45a;font:bold 11px Arial,sans-serif;line-height:1;cursor:pointer;vertical-align:middle;box-shadow:0 2px 7px #0006}',
+    '#koc-launcher:hover{border-color:#f2d27a;background:linear-gradient(145deg,#59451d,#2b2111);color:#ffe39a;box-shadow:0 0 0 2px #d7b45a99,0 0 18px #d7b45acc}',
+    '#koc-launcher.koc-floating-launcher{position:fixed;right:12px;bottom:8px;z-index:2147482999}'
   ].join('');
 
   function status(message, kind) {
@@ -347,17 +352,49 @@
     var style = document.createElement('style'); style.textContent = styleText; document.head.appendChild(style);
     var root = document.createElement('div'); root.id = ROOT_ID;
     root.innerHTML =
-      '<div class="head" id="koc-drag"><div><div class="brand">KUSHINDO OC OPTIMIZER</div><div class="sub">EMPTY HEART. CLEAR MIND. BOUNDLESS SPIRIT.</div></div><button id="koc-close" style="font-size:22px;padding:0 5px">×</button></div>' +
+      '<div class="head"><div><div class="brand">KUSHINDO OC OPTIMIZER</div><div class="sub">EMPTY HEART. CLEAR MIND. BOUNDLESS SPIRIT.</div></div><div class="head-actions"><button class="close" id="koc-close" title="Close window" aria-label="Close window">×</button></div></div>' +
       '<div class="body"><div class="row"><button class="gold" id="koc-generate">GENERATE BEST SQUADS</button><button id="koc-refresh">Refresh CPR</button><button id="koc-settings">Settings</button></div>' +
       '<div id="koc-status" class="status warn">Add your TornStats API key in Settings, then refresh CPR.</div><div class="row" id="koc-stats"></div>' +
       '<div class="panel"><label for="koc-scenario">Organised crime scenario</label><select id="koc-scenario"><option>Load CPR first</option></select><div id="koc-sync" class="muted small" style="margin-top:8px">No CPR data loaded</div></div>' +
-      '<div class="panel"><strong style="color:#d7b45a">Generated squads</strong><div class="muted small" style="margin:5px 0">This first test build assigns members to roles using returned CPR. It does not yet calculate difficulty-specific success probabilities or checkpoint outcomes.</div><div id="koc-results" class="muted">Load CPR and press Generate Best Squads.</div></div>' +
-
+      '<div class="panel"><strong style="color:#d7b45a">Generated squads</strong><div class="muted small" style="margin:5px 0">CPR-based role assignments. Success predictions and checkpoint outcomes are not yet calculated.</div><div id="koc-results" class="muted">Load CPR and press Generate Best Squads.</div></div>' +
       '<div class="footer">Version ' + VERSION + ' · TornStats CPR only · No Torn API requests · CPR cache: 24 hours</div></div>';
     document.body.appendChild(root);
-    var launcher = document.createElement('button'); launcher.id = 'koc-launcher'; launcher.textContent = 'KUSHINDO OC'; document.body.appendChild(launcher);
-    launcher.addEventListener('click', function () { root.style.display = 'block'; launcher.style.display = 'none'; });
-    root.querySelector('#koc-close').addEventListener('click', function () { root.style.display = 'none'; launcher.style.display = 'block'; });
+
+    var launcher = document.createElement('button');
+    launcher.id = 'koc-launcher';
+    launcher.textContent = 'OC';
+    launcher.title = 'Kushindo OC Optimizer';
+    var nativeAnchor = document.getElementById('people_panel_button') || document.getElementById('notes_settings_button');
+    if (nativeAnchor && nativeAnchor.parentElement) {
+      launcher.className = nativeAnchor.className;
+      launcher.style.cssText = 'display:inline-flex;position:relative;align-items:center;justify-content:center;width:38px;min-width:38px;height:38px;margin:0 3px;padding:0;border:1px solid #d7b45a;border-radius:5px;background:linear-gradient(145deg,#30203c,#17121e);color:#d7b45a;font:bold 11px Arial,sans-serif;cursor:pointer;vertical-align:middle;box-shadow:0 2px 7px #0006';
+      nativeAnchor.parentElement.insertBefore(launcher, nativeAnchor.nextSibling);
+    } else {
+      launcher.className = 'koc-floating-launcher';
+      document.body.appendChild(launcher);
+      var dockObserver = new MutationObserver(function () {
+        var anchor = document.getElementById('people_panel_button') || document.getElementById('notes_settings_button');
+        if (anchor && anchor.parentElement) {
+          launcher.className = anchor.className;
+          launcher.style.cssText = 'display:inline-flex;position:relative;align-items:center;justify-content:center;width:38px;min-width:38px;height:38px;margin:0 3px;padding:0;border:1px solid #d7b45a;border-radius:5px;background:linear-gradient(145deg,#30203c,#17121e);color:#d7b45a;font:bold 11px Arial,sans-serif;cursor:pointer;vertical-align:middle;box-shadow:0 2px 7px #0006';
+          anchor.parentElement.insertBefore(launcher, anchor.nextSibling);
+          dockObserver.disconnect();
+        }
+      });
+      dockObserver.observe(document.body, { childList:true, subtree:true });
+      setTimeout(function () { dockObserver.disconnect(); }, 10000);
+    }
+
+    launcher.addEventListener('click', function () {
+      var opening = root.style.display !== 'flex';
+      root.style.display = opening ? 'flex' : 'none';
+      if (opening) launcher.classList.add('active');
+      else launcher.classList.remove('active');
+    });
+    root.querySelector('#koc-close').addEventListener('click', function () {
+      root.style.display = 'none';
+      launcher.classList.remove('active');
+    });
     root.querySelector('#koc-settings').addEventListener('click', settings);
     root.querySelector('#koc-scenario').addEventListener('change', function (event) { state.scenario = event.target.value; state.squads = []; renderOverview(); renderResults(); });
     root.querySelector('#koc-generate').addEventListener('click', function () {
@@ -377,18 +414,6 @@
         status('CPR refreshed: ' + Object.keys(data.members).length + ' members received. Names matched to CPR members: ' + matchedNames + '.' + (state.rosterWarning ? ' Roster lookup issue: ' + state.rosterWarning : '') + (state.rosterDiagnostic ? ' Diagnostic: ' + state.rosterDiagnostic : ''), state.rosterWarning && !matchedNames ? 'warn' : 'ok');
       }).catch(function (e) { status(e.message, 'err'); }).finally(function () { state.busy = false; button.disabled = false; });
     });
-    // Drag utility panel by its title bar.
-    var drag = root.querySelector('#koc-drag'), moving = false, sx = 0, sy = 0, ox = 0, oy = 0;
-    drag.addEventListener('mousedown', function (e) {
-      if (e.target.closest('button')) return;
-      moving = true; var rect = root.getBoundingClientRect(); sx = e.clientX; sy = e.clientY; ox = rect.left; oy = rect.top; e.preventDefault();
-    });
-    document.addEventListener('mousemove', function (e) {
-      if (!moving) return;
-      root.style.left = Math.max(0, Math.min(window.innerWidth - root.offsetWidth, ox + e.clientX - sx)) + 'px';
-      root.style.top = Math.max(0, Math.min(window.innerHeight - 80, oy + e.clientY - sy)) + 'px'; root.style.right = 'auto';
-    });
-    document.addEventListener('mouseup', function () { moving = false; });
 
     var rosterCached = gmGet(ROSTER_CACHE_KEY, null);
     if (rosterCached && rosterCached.names) { state.names = rosterCached.names; state.rosterSync = rosterCached.fetchedAt; }
