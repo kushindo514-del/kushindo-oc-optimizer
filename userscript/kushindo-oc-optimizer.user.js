@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.1.0
+// @version      0.1.1
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -15,14 +15,15 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.1.0';
+  var VERSION = '0.1.1';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
+  var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
   var KEY_KEY = 'koc_tornstats_key_v1';
   var NAME_KEY = 'koc_member_names_v1';
   var CACHE_TTL = 24 * 60 * 60 * 1000;
   var ROOT_ID = 'kushindo-oc-optimizer-root';
-  var state = { data: null, names: {}, scenario: '', squads: [], lastSync: null, busy: false };
+  var state = { data: null, names: {}, scenario: '', squads: [], lastSync: null, busy: false, rosterSync: null, rosterWarning: '' };
 
   function gmGet(key, fallback) { try { var v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch (e) { return fallback; } }
   function gmSet(key, value) { try { GM_setValue(key, value); } catch (e) {} }
@@ -90,13 +91,54 @@
     return { members: members, fetchedAt: Date.now() };
   }
 
+  function fetchRoster(force) {
+    var key = keyValue();
+    if (!key) return Promise.reject(new Error('TornStats API key is missing.'));
+    var cached = gmGet(ROSTER_CACHE_KEY, null);
+    if (!force && cached && cached.names && Date.now() - cached.fetchedAt < CACHE_TTL) {
+      state.names = cached.names;
+      state.rosterSync = cached.fetchedAt;
+      state.rosterWarning = '';
+      return Promise.resolve(cached);
+    }
+    return new Promise(function (resolve, reject) {
+      GM_xmlhttpRequest({
+        method: 'GET',
+        url: API_BASE + encodeURIComponent(key) + '/faction/roster',
+        timeout: 25000,
+        headers: { Accept: 'application/json' },
+        onload: function (response) {
+          var json;
+          try { json = JSON.parse(response.responseText || '{}'); } catch (e) { reject(new Error('TornStats roster returned invalid JSON.')); return; }
+          if (response.status < 200 || response.status >= 300 || !json.status || !json.members || typeof json.members !== 'object') {
+            reject(new Error((json && json.message) || ('TornStats roster HTTP ' + response.status)));
+            return;
+          }
+          var names = {};
+          Object.keys(json.members).forEach(function (id) {
+            var name = json.members[id] && json.members[id].name;
+            if (typeof name === 'string' && name.trim()) names[id] = name.trim();
+          });
+          var data = { names: names, fetchedAt: Date.now() };
+          gmSet(ROSTER_CACHE_KEY, data);
+          state.names = names;
+          state.rosterSync = data.fetchedAt;
+          state.rosterWarning = '';
+          resolve(data);
+        },
+        onerror: function () { reject(new Error('Could not connect to TornStats roster.')); },
+        ontimeout: function () { reject(new Error('TornStats roster request timed out.')); }
+      });
+    });
+  }
+
   function fetchCpr(force) {
     var key = keyValue();
     if (!key) return Promise.reject(new Error('Open Settings and enter your TornStats API key first.'));
     var cached = gmGet(CACHE_KEY, null);
     if (!force && cached && cached.members && Date.now() - cached.fetchedAt < CACHE_TTL) {
       state.data = cached; state.lastSync = cached.fetchedAt;
-      return Promise.resolve(cached);
+      return fetchRoster(false).catch(function (e) { state.rosterWarning = e.message; return null; }).then(function () { return cached; });
     }
     return new Promise(function (resolve, reject) {
       GM_xmlhttpRequest({
@@ -112,7 +154,7 @@
             var data = normalize(json);
             gmSet(CACHE_KEY, data);
             state.data = data; state.lastSync = data.fetchedAt;
-            resolve(data);
+            fetchRoster(force).catch(function (e) { state.rosterWarning = e.message; }).then(function () { resolve(data); });
           } catch (e) { reject(e); }
         },
         onerror: function () { reject(new Error('Could not connect to TornStats.')); },
@@ -216,13 +258,7 @@
     }).join('');
   }
 
-  function renderNames() {
-    var target = document.getElementById('koc-name-editor');
-    if (!target || !state.data) return;
-    target.innerHTML = Object.keys(state.data.members).sort().map(function (id) {
-      return '<div class="row" style="margin:5px 0"><span class="small" style="flex:0 0 90px">' + esc(id) + '</span><input data-mid="' + esc(id) + '" value="' + esc(state.names[id] || '') + '" placeholder="Optional display name"></div>';
-    }).join('');
-  }
+  function renderNames() { /* Names are loaded automatically from the TornStats faction roster. */ }
 
   function renderOverview() {
     if (!state.data) return;
@@ -235,20 +271,10 @@
     if (select) select.innerHTML = scenarios.map(function (name) { return '<option value="' + esc(name) + '">' + esc(name) + '</option>'; }).join('');
     if (select) select.value = state.scenario;
     var sync = document.getElementById('koc-sync');
-    if (sync) sync.textContent = 'Last CPR sync: ' + timeText(state.lastSync) + ' · local cache: 24 hours';
+    if (sync) sync.textContent = 'Last CPR sync: ' + timeText(state.lastSync) + ' · roster names: ' + timeText(state.rosterSync) + ' · local cache: 24 hours';
   }
 
   function renderAll() { renderOverview(); renderNames(); renderResults(); }
-
-  function saveNames() {
-    var next = {};
-    document.querySelectorAll('#koc-name-editor [data-mid]').forEach(function (input) {
-      var id = input.getAttribute('data-mid'), value = input.value.trim();
-      if (value) next[id] = value;
-    });
-    state.names = next; gmSet(NAME_KEY, next); renderNames(); renderResults();
-    status('Member display names saved locally.', 'ok');
-  }
 
   function settings() {
     var key = prompt('Enter the TornStats API key associated with your TornStats account. It is stored locally in your userscript manager and sent only to www.tornstats.com.');
@@ -269,14 +295,13 @@
       '<div id="koc-status" class="status warn">Add your TornStats API key in Settings, then refresh CPR.</div><div class="row" id="koc-stats"></div>' +
       '<div class="panel"><label for="koc-scenario">Organised crime scenario</label><select id="koc-scenario"><option>Load CPR first</option></select><div id="koc-sync" class="muted small" style="margin-top:8px">No CPR data loaded</div></div>' +
       '<div class="panel"><strong style="color:#d7b45a">Generated squads</strong><div class="muted small" style="margin:5px 0">This first test build assigns members to roles using returned CPR. It does not yet calculate difficulty-specific success probabilities or checkpoint outcomes.</div><div id="koc-results" class="muted">Load CPR and press Generate Best Squads.</div></div>' +
-      '<div class="panel"><div class="row"><strong style="color:#d7b45a">Member names</strong><button id="koc-save-names">Save names</button></div><div class="muted small">The faction CPR endpoint returns member IDs, not names. Add names once; they are saved locally.</div><div id="koc-name-editor" style="margin-top:8px"></div></div>' +
+
       '<div class="footer">Version ' + VERSION + ' · TornStats CPR only · No Torn API requests · CPR cache: 24 hours</div></div>';
     document.body.appendChild(root);
     var launcher = document.createElement('button'); launcher.id = 'koc-launcher'; launcher.textContent = 'KUSHINDO OC'; document.body.appendChild(launcher);
     launcher.addEventListener('click', function () { root.style.display = 'block'; launcher.style.display = 'none'; });
     root.querySelector('#koc-close').addEventListener('click', function () { root.style.display = 'none'; launcher.style.display = 'block'; });
     root.querySelector('#koc-settings').addEventListener('click', settings);
-    root.querySelector('#koc-save-names').addEventListener('click', saveNames);
     root.querySelector('#koc-scenario').addEventListener('change', function (event) { state.scenario = event.target.value; state.squads = []; renderOverview(); renderResults(); });
     root.querySelector('#koc-generate').addEventListener('click', function () {
       try {
@@ -290,7 +315,8 @@
       status('Requesting faction CPR from TornStats…', '');
       fetchCpr(true).then(function (data) {
         state.squads = []; renderAll();
-        status('CPR refreshed: ' + Object.keys(data.members).length + ' members received.', 'ok');
+        renderResults();
+        status('CPR refreshed: ' + Object.keys(data.members).length + ' members received. ' + Object.keys(state.names).length + ' player names matched from the TornStats roster.' + (state.rosterWarning ? ' Roster lookup issue: ' + state.rosterWarning : ''), state.rosterWarning ? 'warn' : 'ok');
       }).catch(function (e) { status(e.message, 'err'); }).finally(function () { state.busy = false; button.disabled = false; });
     });
     // Drag utility panel by its title bar.
@@ -306,12 +332,13 @@
     });
     document.addEventListener('mouseup', function () { moving = false; });
 
-    state.names = gmGet(NAME_KEY, {}) || {};
+    var rosterCached = gmGet(ROSTER_CACHE_KEY, null);
+    if (rosterCached && rosterCached.names) { state.names = rosterCached.names; state.rosterSync = rosterCached.fetchedAt; }
     var cached = gmGet(CACHE_KEY, null);
     if (cached && cached.members) {
       state.data = cached; state.lastSync = cached.fetchedAt; renderAll();
       var age = Date.now() - cached.fetchedAt;
-      status('Loaded cached CPR for ' + Object.keys(cached.members).length + ' members. ' + (age < CACHE_TTL ? 'No API request was made.' : 'Cache is older than 24 hours; refresh when ready.'), age < CACHE_TTL ? 'ok' : 'warn');
+      status('Loaded cached CPR for ' + Object.keys(cached.members).length + ' members. ' + Object.keys(state.names).length + ' roster names cached. ' + (age < CACHE_TTL ? 'No CPR request was made.' : 'CPR cache is older than 24 hours; refresh when ready.'), age < CACHE_TTL ? 'ok' : 'warn');
     }
   }
 
