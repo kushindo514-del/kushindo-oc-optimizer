@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.2.1
+// @version      0.2.2
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.2.1';
+  var VERSION = '0.2.2';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
@@ -34,9 +34,10 @@
   function timeText(t) { return t ? new Date(t).toLocaleString() : 'Never'; }
 
   var styleText = [
-    '#' + ROOT_ID + '{position:fixed;right:18px;bottom:54px;z-index:2147483000;width:340px;min-width:340px;max-width:calc(100vw - 24px);height:420px;max-height:70vh;display:none;flex-direction:column;overflow:hidden;background:#100e14;color:#f5f1e7;border:1px solid #8a7138;border-radius:12px;box-shadow:0 4px 18px #0008;font:13px Arial,sans-serif}',
-    '#' + ROOT_ID + '.koc-native-window{position:relative!important;inset:auto!important;z-index:auto!important;display:flex;width:100%;min-width:0;max-width:100%;height:420px;max-height:70vh;margin:0;padding:0;box-sizing:border-box;flex:1 1 100%;box-shadow:0 4px 18px #0008;transition:none!important;animation:none!important}',
-    '.koc-window-shell{flex:0 0 340px;min-width:340px;max-width:340px;height:420px;max-height:70vh;display:flex;position:relative;box-sizing:border-box;margin:0;padding:0}',
+    '#' + ROOT_ID + '{position:fixed;right:18px;bottom:54px;z-index:2147483000;width:clamp(300px,38vw,480px);min-width:0;max-width:calc(100vw - 24px);height:72vh;max-height:calc(100vh - 90px);display:none;flex-direction:column;overflow:hidden;background:#100e14;color:#f5f1e7;border:1px solid #8a7138;border-radius:12px;box-shadow:0 4px 18px #0008;font:13px Arial,sans-serif}',
+    '#' + ROOT_ID + '.koc-native-window{position:relative!important;inset:auto!important;z-index:auto!important;display:flex;width:100%;min-width:0;max-width:100%;height:72vh;max-height:calc(100vh - 90px);margin:0;padding:0;box-sizing:border-box;flex:1 1 100%;box-shadow:0 4px 18px #0008;transition:none!important;animation:none!important}',
+    '#' + ROOT_ID + '.koc-expanded.koc-native-window{height:88vh;max-height:calc(100vh - 32px)}',
+    '.koc-window-shell{flex:0 0 clamp(300px,38vw,480px);min-width:0;max-width:calc(100vw - 24px);height:72vh;max-height:calc(100vh - 90px);display:flex;position:relative;box-sizing:border-box;margin:0;padding:0}',
     '.koc-window-shell #' + ROOT_ID + '{width:100%;height:100%;min-width:0;max-width:none;max-height:none}',
     '#' + ROOT_ID + ' *{box-sizing:border-box}',
     '#' + ROOT_ID + ',#' + ROOT_ID + ' *{color:#fff!important}',
@@ -52,7 +53,7 @@
     '#' + ROOT_ID + ' .close{flex:none;width:28px;height:28px;padding:0;border:1px solid #d7b45a;border-radius:6px;background:#33283d;color:#fff;font:700 21px/24px Arial;cursor:pointer}',
     '#' + ROOT_ID + ' .close:hover{background:#59451d;border-color:#ffe39a;box-shadow:0 0 12px #d7b45a99}',
     '#' + ROOT_ID + ' .body{padding:13px;overflow:auto;min-height:0;flex:1;max-height:48vh;transition:max-height 160ms ease}',
-    '#' + ROOT_ID + '.koc-expanded .body{max-height:82vh}',
+    '#' + ROOT_ID + '.koc-expanded .body{max-height:86vh}',
     '#' + ROOT_ID + ' button,#' + ROOT_ID + ' select,#' + ROOT_ID + ' input{font:13px Arial,sans-serif}',
     '#' + ROOT_ID + ' button{border:0;border-radius:6px;padding:9px 11px;background:#33283d;color:#fff8e8;font-weight:700;cursor:pointer}',
     '#' + ROOT_ID + ' button:not(:disabled):hover{filter:brightness(1.12);box-shadow:0 0 0 1px #f2d27a88}',
@@ -436,82 +437,119 @@
       return true;
     }
 
+    function applyKocResponsiveSize() {
+      if (!dockItem) return;
+      var width = Math.max(300, Math.min(480, Math.floor(window.innerWidth * 0.38), window.innerWidth - 24));
+      var height = Math.max(320, Math.min(900, Math.floor(window.innerHeight * (root.classList.contains('koc-expanded') ? 0.88 : 0.72)), window.innerHeight - 32));
+      dockItem.style.setProperty('width', width + 'px', 'important');
+      dockItem.style.setProperty('min-width', width + 'px', 'important');
+      dockItem.style.setProperty('max-width', width + 'px', 'important');
+      dockItem.style.setProperty('flex', '0 0 ' + width + 'px', 'important');
+      dockItem.style.setProperty('height', height + 'px', 'important');
+      dockItem.style.setProperty('max-height', height + 'px', 'important');
+      root.style.setProperty('height', '100%', 'important');
+      root.style.setProperty('max-height', '100%', 'important');
+    }
+      window.__kushindoSharedDockSyncV1 = function () {
+          const chatRoot = document.getElementById("chatRoot");
+          if (!chatRoot || document.visibilityState !== "visible" || !document.hasFocus()) return;
+          const launcherIds = ["kf-native-chat-button", "kss-launcher", "koc-launcher"];
+          const dockIds = ["kf-native-chat-dock-item", "kss-native-dock-item", "koc-native-dock-item"];
+          const liveNativeItem = Array.from(chatRoot.querySelectorAll('[class*="item___"]'))
+            .find(item => !dockIds.includes(item.id) && item.parentElement);
+          if (!liveNativeItem) return;
+          const row = liveNativeItem.parentElement;
+          for (const id of dockIds) {
+            const item = document.getElementById(id);
+            if (item && item.isConnected && item.parentElement !== row) row.insertBefore(item, liveNativeItem.nextSibling);
+          }
+          const set = (node, property, value) => {
+            if (node.style.getPropertyValue(property) !== value || node.style.getPropertyPriority(property) !== "important") {
+              node.style.setProperty(property, value, "important");
+            }
+          };
+          const utilityIds = ["people_panel", "notes_panel", "settings_panel"];
+          let offset = 0;
+          for (const id of utilityIds) {
+            const panel = chatRoot.querySelector('[id="' + id + '"]');
+            if (!panel || panel.offsetParent === null) continue;
+            const item = panel.closest('[class*="item___"]');
+            if (item && item.classList.contains("pda-floating-window")) continue;
+            const measured = item || panel;
+            const rect = measured.getBoundingClientRect();
+            const width = rect.width > 0 ? Math.round(rect.width) :
+              (parseInt(panel.style.width, 10) || parseInt(measured.style.width, 10) ||
+               measured.offsetWidth || panel.offsetWidth || 300);
+            if (width > 0) offset += width + 3;
+          }
+          const buttons = Array.from(chatRoot.querySelectorAll('[id^="chat_panel_button:"]'));
+          for (const id of launcherIds) {
+            const launcher = document.getElementById(id);
+            if (launcher && launcher.parentElement) buttons.push(launcher);
+          }
+          buttons.sort((a, b) => {
+            if (a === b) return 0;
+            return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1;
+          });
+          for (const button of buttons.reverse()) {
+            const launcherIndex = launcherIds.indexOf(button.id);
+            if (launcherIndex !== -1) {
+              const dockItem = document.getElementById(dockIds[launcherIndex]);
+              if (dockItem && dockItem.isConnected) {
+                set(dockItem, "transform", "translateX(-" + offset + "px)");
+                set(dockItem, "transition-duration", "150ms");
+                const panel = dockItem.firstElementChild;
+                const rect = panel ? panel.getBoundingClientRect() : dockItem.getBoundingClientRect();
+                const width = Math.max(340, Math.round(rect.width || 340));
+                offset += width + 3;
+              }
+              continue;
+            }
+            const channelId = button.id.slice("chat_panel_button:".length).toLowerCase().trim();
+            if (!channelId || utilityIds.includes(channelId)) continue;
+            const panel = Array.from(chatRoot.querySelectorAll("[id]"))
+              .find(node => node.id.toLowerCase() === channelId);
+            if (!panel) continue;
+            const item = panel.closest('[class*="item___"]');
+            if (!item || item.offsetParent === null || item.classList.contains("pda-floating-window")) continue;
+            const chatBox = item.querySelector('[class*="root___Ex8tg"]') || item.firstElementChild;
+            const width = (chatBox && parseInt(chatBox.style.width, 10)) ||
+              (chatBox && chatBox.offsetWidth) || 300;
+            set(item, "transform", "translateX(-" + offset + "px)");
+            set(item, "transition-duration", "150ms");
+            offset += width + 3;
+          }
+          // If a launcher is temporarily outside Torn's toolbar, keep its window
+          // anchored to that launcher rather than allowing it into page flow.
+          for (let i = 0; i < launcherIds.length; i++) {
+            const launcher = document.getElementById(launcherIds[i]);
+            const dockItem = document.getElementById(dockIds[i]);
+            if (!launcher || !dockItem || !dockItem.isConnected) continue;
+            if (!buttons.includes(launcher)) {
+              const rect = launcher.getBoundingClientRect();
+              set(dockItem, "transform", "translateX(-" + Math.max(0, window.innerWidth - rect.right) + "px)");
+            }
+          }
+      };
     function syncKocDockSlot() {
       if (!dockItem || !dockItem.isConnected || !chatRoot || document.visibilityState !== 'visible' || !document.hasFocus()) return;
-      var offset = 0;
-      ['people_panel','notes_panel','settings_panel'].forEach(function(id) {
-        var panel = chatRoot.querySelector('[id="' + id + '"]');
-        if (!panel || panel.offsetParent === null) return;
-        var item = panel.closest('[class*="item___"]');
-        if (item && item.classList.contains('pda-floating-window')) return;
-        var rect = (item || panel).getBoundingClientRect();
-        offset += (rect.width || 300) + 3;
-      });
-      var buttons = Array.from(chatRoot.querySelectorAll('[id^="chat_panel_button:"]'));
-      ['kf-native-chat-button','kss-launcher','koc-launcher'].forEach(function(id) {
-        var button = document.getElementById(id);
-        if (button && button.parentElement) buttons.push(button);
-      });
-      buttons.sort(function(a,b) {
-        if (a === b) return 0;
-        return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1;
-      }).reverse().forEach(function(button) {
-        if (button.id === 'koc-launcher') {
-          dockItem.style.setProperty('transform','translateX(-' + offset + 'px)','important');
-          dockItem.style.setProperty('transition-duration','150ms','important');
-          if (dockItem.offsetParent !== null) offset += 343;
-          return;
-        }
-        var channelId = button.id.slice('chat_panel_button:'.length).toLowerCase().trim();
-        if (!channelId || ['people_panel','notes_panel','settings_panel'].indexOf(channelId) !== -1) return;
-        var panel = Array.from(chatRoot.querySelectorAll('[id]')).find(function(el){return el.id.toLowerCase() === channelId;});
-        if (!panel) return;
-        var item = panel.closest('[class*="item___"]');
-        if (!item || item.offsetParent === null || item.classList.contains('pda-floating-window')) return;
-        var box = item.querySelector('[class*="root___Ex8tg"]') || item.firstElementChild;
-        var width = (box && parseInt(box.style.width,10)) || (box && box.offsetWidth) || 300;
-        item.style.setProperty('transform','translateX(-' + offset + 'px)','important');
-        item.style.setProperty('transition-duration','150ms','important');
-        offset += width + 3;
-      });
+      applyKocResponsiveSize();
+      window.__kushindoSharedDockSyncV1();
     }
-    function scheduleKocDockSlot() {
-      [0,80,220,450].forEach(function(delay){setTimeout(syncKocDockSlot,delay);});
-    }
-    var kocLastActiveItem = null;
+    function scheduleKocDockSlot() { [0,80,220,450].forEach(function(delay){setTimeout(syncKocDockSlot,delay);}); }
     if (chatRoot) {
-      chatRoot.addEventListener('pointerdown', function(event) {
-        var target = event.target instanceof Element ? event.target : null;
-        if (!target) return;
-        var item = target.closest('[class*="item___"]');
-        if (!item || item === dockItem || !chatRoot.contains(item)) return;
-        kocLastActiveItem = item;
-        requestAnimationFrame(function(){requestAnimationFrame(function(){
-          if (!dockItem || !dockItem.isConnected) return;
-          var z = parseInt(getComputedStyle(item).zIndex,10);
-          dockItem.style.setProperty('position','relative','important');
-          dockItem.style.setProperty('z-index',String((Number.isFinite(z)?z:0)-1),'important');
-        });});
-      }, true);
       var kocDockObserver = new MutationObserver(function(records) {
         var changed = records.some(function(record) {
-          if (record.type === 'attributes') {
-            var item = record.target instanceof Element ? record.target.closest('[class*="item___"]') : null;
-            return !!(item && item !== dockItem);
-          }
-          return Array.from(record.addedNodes).concat(Array.from(record.removedNodes)).some(function(node) {
-            return node.nodeType === Node.ELEMENT_NODE &&
-              (node.matches('[class*="item___"]') || node.querySelector('[class*="item___"]'));
-          });
+          if (record.type === 'attributes') return record.attributeName === 'class' || record.attributeName === 'aria-hidden';
+          return record.addedNodes.length > 0 || record.removedNodes.length > 0;
         });
         if (changed) scheduleKocDockSlot();
       });
-      kocDockObserver.observe(chatRoot,{childList:true,subtree:true,attributes:true,attributeFilter:['class','style','aria-hidden']});
+      kocDockObserver.observe(chatRoot,{childList:true,subtree:true,attributes:true,attributeFilter:['class','aria-hidden']});
     }
-    window.addEventListener('resize',scheduleKocDockSlot);
+    window.addEventListener('resize',function(){applyKocResponsiveSize();scheduleKocDockSlot();});
     window.addEventListener('focus',scheduleKocDockSlot);
     document.addEventListener('visibilitychange',scheduleKocDockSlot);
-
     var dockReady = mountDockedWindow();
     if (!dockReady) {
       var dockObserver = new MutationObserver(function(){if(mountDockedWindow())dockObserver.disconnect();});
@@ -550,6 +588,7 @@
       root.style.display = 'flex';
       if (!dockItem) root.style.display = opening ? 'flex' : 'none';
       if (opening) launcher.classList.add('active'); else launcher.classList.remove('active');
+      applyKocResponsiveSize();
       scheduleKocDockSlot();
     });
     root.querySelector('#koc-close').addEventListener('click', function () {
