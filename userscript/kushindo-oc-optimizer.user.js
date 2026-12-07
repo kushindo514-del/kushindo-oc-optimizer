@@ -446,7 +446,7 @@
     }
 
     launcher.addEventListener('click', function () {
-      var opening = root.style.display === 'none';
+      var opening = getComputedStyle(root).display === 'none';
       root.style.display = opening ? 'flex' : 'none';
       if (opening) launcher.classList.add('active'); else launcher.classList.remove('active');
       applyKocResponsiveSize();
