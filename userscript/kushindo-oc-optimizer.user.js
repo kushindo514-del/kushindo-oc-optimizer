@@ -309,11 +309,63 @@
     for(var i=1;i<=n;i++){p[0]=i;var j0=0,minv=Array(m+1).fill(INF),used=Array(m+1).fill(false);do{used[j0]=true;var i0=p[j0],delta=INF,j1=0;for(var j=1;j<=m;j++){if(used[j])continue;var cur=cost[i0-1][j-1]-u[i0]-v[j];if(cur<minv[j]){minv[j]=cur;way[j]=j0;}if(minv[j]<delta){delta=minv[j];j1=j;}}if(delta>=INF/2)return null;for(var k=0;k<=m;k++){if(used[k]){u[p[k]]+=delta;v[k]-=delta;}else minv[k]-=delta;}j0=j1;}while(p[j0]!==0);do{var prev=way[j0];p[j0]=p[prev];j0=prev;}while(j0!==0);}
     var out=[];for(var col=1;col<=m;col++)if(p[col]){var sl=slots[p[col]-1],mem=members[col-1],x=cprFor(mem,sl);if(x===null||x<sl[1])return null;out.push({role:sl[0],minimum:sl[1],id:mem.id,cpr:x});}return out.length===n?out:null;
   }
+  // Fill scenario slots from the official OC 2.0 roster. Personal CPR settings override the 60% baseline.
+  var FULL_ROLE_CATALOG = {
+    'First Aid and Abet':'Decoy,Picklock,Pickpocket',
+    'Mob Mentality':'Looter #1,Looter #2,Looter #3,Looter #4',
+    'Pet Project':'Picklock,Muscle,Kidnapper',
+    'Disorderly Conduct':'Vandal,Arsonist,Muscle,Looter',
+    'Thou Shalt Not Steal':'Picklock,Pickpocket,Thief',
+    'Cash Me If You Can':'Thief #1,Thief #2,Lookout',
+    'Best of the Lot':'Picklock,Car Thief,Muscle,Imitator',
+    'Smoke and Wing Mirrors':'Car Thief,Imitator,Hustler #1,Hustler #2',
+    'Market Forces':'Enforcer,Negotiator,Lookout,Arsonist,Muscle',
+    'Gaslight the Way':'Imitator #1,Imitator #2,Imitator #3,Looter #1,Looter #2,Looter #3',
+    'Earn Your Stripes':'Picklock,Muscle,Cat Burglar,Hunter',
+    'Snow Blind':'Hustler,Imitator,Muscle #1,Muscle #2',
+    'Plucking the Lotus Petal':'Muscle,Hustler,Robber #1,Robber #2',
+    'Stage Fright':'Enforcer,Muscle #1,Muscle #2,Muscle #3,Lookout,Sniper',
+    'Guardian Angels':'Enforcer,Hustler,Engineer',
+    'Honey Trap':'Muscle #1,Muscle #2,Enforcer',
+    'Counter Offer':'Robber,Looter,Hacker,Picklock,Engineer',
+    'No Reserve':'Car Thief,Techie,Engineer',
+    'Bidding War':'Bomber #1,Bomber #2,Robber #1,Robber #2,Robber #3,Driver',
+    'Leave No Trace':'Techie,Negotiator,Imitator',
+    'Dish It Out':'Assassin,Muscle,Saboteur #1,Saboteur #2,Engineer',
+    'Sneaky Git Grab':'Imitator,Pickpocket,Hacker,Techie',
+    'Blast from the Past':'Hacker,Picklock #1,Picklock #2,Engineer,Bomber,Muscle',
+    'Window of Opportunity':'Engineer,Looter #1,Looter #2,Muscle #1,Muscle #2',
+    'Cleared for Takeoff':'Imitator,Techie,Pickpocket,Lookout,Assassin,Interrogator',
+    'Break the Bank':'Robber,Muscle #1,Muscle #2,Muscle #3,Thief #1,Thief #2',
+    'Ship Happens':'Engineer,Assassin,Hustler,Spy,Interrogator',
+    'Clinical Precision':'Assassin,Cat Burglar,Cleaner,Imitator',
+    'Stacking the Deck':'Cat Burglar,Driver,Hacker,Imitator',
+    'Lock Stock':'Assassin,Smuggler,Hacker,Muscle #1,Muscle #2',
+    'Manifest Cruelty':'Hacker,Interrogator,Reviver,Cat Burglar',
+    'Ace in the Hole':'Imitator,Muscle #1,Muscle #2,Hacker,Driver',
+    'Gone Fission':'Hijacker,Engineer,Pickpocket,Imitator,Bomber',
+    'Hostile Takeover':'Hacker,Engineer,Cat Burglar,Kidnapper,Negotiator,Muscle',
+    'Crane Reaction':'Sniper,Lookout,Engineer,Bomber,Muscle #1,Muscle #2'
+  };
+  function thresholdFor(crime,slot,index){
+    var original=crime.slots||[], exact=original.find(function(x){return normName(x[0])===normName(slot);});
+    if(exact)return exact[1];
+    var base=slot.replace(/\\s+#\\d+$/,'');
+    var same=original.filter(function(x){return normName(x[0].replace(/\\s+#\\d+$/,''))===normName(base);});
+    if(same.length){var n=Number((slot.match(/#(\\d+)/)||[])[1]||1);if(same[n-1])return same[n-1][1];return same[0][1];}
+    return 60;
+  }
+  Object.keys(FULL_ROLE_CATALOG).forEach(function(name){
+    var crime=CRIMES.find(function(c){return normName(c.name)===normName(name);});
+    if(!crime){crime={name:name,level:({ 'Earn Your Stripes':4,'Stacking the Deck':8,'Lock Stock':8,'Manifest Cruelty':8,'Ace in the Hole':9,'Gone Fission':9,'Hostile Takeover':9,'Crane Reaction':10})[name],value:({ 'Ace in the Hole':579919000,'Hostile Takeover':872025000})[name]||0,slots:[]};CRIMES.push(crime);}
+    crime.slots=FULL_ROLE_CATALOG[name].split(',').map(function(slot,index){return [slot,thresholdFor(crime,slot,index)];});
+  });
+
   function generatePlan(){if(!state.data)throw Error('Load CPR data first.');var crimes=CRIMES.filter(function(c){return state.selectedLevels.indexOf(c.level)>=0;}).map(function(c){return Object.assign({},c,{scenarioKey:scenarioKeyFor(c.name)});});crimes.sort(function(a,b){return (b.value||0)-(a.value||0)||a.level-b.level||a.name.localeCompare(b.name);});var pool=Object.keys(state.data.members).map(function(id){return {id:id,rates:{}};}),plan=[],unavailable=[];
     crimes.forEach(function(c){if(!c.scenarioKey){unavailable.push({crime:c,reason:'No matching scenario CPR data.'});return;}var ms=pool.map(function(m){return {id:m.id,rates:state.data.members[m.id][c.scenarioKey]||{}};}),line=assignThresholdSlots(c.slots,ms);if(!line){var miss=c.slots.map(function(sl){var n=ms.filter(function(m){var x=cprFor(m,sl);return x!==null&&x>=sl[1];}).length;return n===0?sl[0]+' (min '+sl[1]+'%, none qualified)':null;}).filter(Boolean);unavailable.push({crime:c,reason:miss.length?miss.join(', '):'Not enough unique eligible members to fill every role.'});return;}var used={};line.forEach(function(x){used[x.id]=1;});plan.push({crime:c,assignment:line,average:line.reduce(function(a,x){return a+x.cpr;},0)/line.length});pool=pool.filter(function(m){return !used[m.id];});});state.plan=plan;state.unavailable=unavailable;return {plan:plan,unavailable:unavailable};}
   function rewardText(v){return v>0?'~$'+v.toLocaleString('en-US'):'Value not listed';}
   function renderResults(){var t=document.getElementById('koc-results');if(!t)return;if(!state.plan.length&&!state.unavailable.length){t.innerHTML='<div class="status warn">Select levels and build the best-value plan.</div>';return;}var html=state.plan.map(function(x,i){var rows=x.assignment.map(function(a){return '<tr><td>'+esc(a.role)+' <span class="muted small">(min '+a.minimum+'%)</span></td><td>'+esc(memberName(a.id))+' <span class="muted small">['+esc(a.id)+']</span></td><td class="pct">'+a.cpr+'%</td></tr>';}).join('');return '<div class="squad"><div class="squadhead"><strong>#'+(i+1)+' · '+esc(x.crime.name)+' <span class="muted">Lv '+x.crime.level+'</span></strong><span class="small">'+rewardText(x.crime.value)+'</span></div><div class="squadbody"><table><thead><tr><th>Role</th><th>Member</th><th style="text-align:right">CPR</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';}).join('');if(state.unavailable.length)html+='<div class="panel"><b style="color:#d7b45a">Not currently available</b>'+state.unavailable.map(function(x){return '<div style="padding:7px 0;border-bottom:1px solid #51452b"><b>'+esc(x.crime.name)+' · Lv '+x.crime.level+'</b><div class="missing">'+esc(x.reason)+'</div></div>';}).join('')+'</div>';t.innerHTML=html;}
-  function renderResults() {
+  function renderResultsLegacy() {
     var target = document.getElementById('koc-results');
     if (!target) return;
     if (!state.squads.length) { target.innerHTML = '<div class="status warn">No complete squad could be generated from the available CPR for this scenario.</div>'; return; }
