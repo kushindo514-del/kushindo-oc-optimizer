@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.2.2
+// @version      0.2.3
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.2.2';
+  var VERSION = '0.2.3';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
@@ -410,153 +410,16 @@
       '<div class="footer">Version ' + VERSION + ' · TornStats CPR only · No Torn API requests · CPR cache: 24 hours</div></div>';
     document.body.appendChild(root);
 
-    var dockItem = null;
-    function mountDockedWindow() {
-      var chatRoot = document.getElementById('chatRoot');
-      if (!chatRoot) return false;
-      var nativeItem = Array.from(chatRoot.querySelectorAll('[class*="item___"]')).find(function(item) { return item.id !== 'koc-native-dock-item' && item.parentElement; });
-      if (!nativeItem || !nativeItem.parentElement) return false;
-      dockItem = nativeItem.cloneNode(false);
-      dockItem.id = 'koc-native-dock-item';
-      dockItem.removeAttribute('data-pda-chat-id');
-      dockItem.setAttribute('data-koc-dock-item','true');
-      ['transform','transition','transition-duration','z-index'].forEach(function(p){dockItem.style.removeProperty(p);});
-      dockItem.style.setProperty('box-sizing','border-box','important');
-      dockItem.style.setProperty('width','340px','important');
-      dockItem.style.setProperty('min-width','340px','important');
-      dockItem.style.setProperty('max-width','340px','important');
-      dockItem.style.setProperty('flex','0 0 340px','important');
-      dockItem.style.setProperty('margin','0','important');
-      dockItem.style.setProperty('padding','0','important');
-      dockItem.style.setProperty('pointer-events','auto','important');
-      dockItem.appendChild(root);
-      root.classList.add('koc-native-window');
-      root.style.display='flex';
-      nativeItem.parentElement.insertBefore(dockItem,nativeItem.nextSibling);
-      dockItem.style.display='none';
-      return true;
-    }
-
     function applyKocResponsiveSize() {
-      if (!dockItem) return;
-      var width = Math.max(300, Math.min(480, Math.floor(window.innerWidth * 0.38), window.innerWidth - 24));
-      var height = Math.max(320, Math.min(900, Math.floor(window.innerHeight * (root.classList.contains('koc-expanded') ? 0.88 : 0.72)), window.innerHeight - 32));
-      dockItem.style.setProperty('width', width + 'px', 'important');
-      dockItem.style.setProperty('min-width', width + 'px', 'important');
-      dockItem.style.setProperty('max-width', width + 'px', 'important');
-      dockItem.style.setProperty('flex', '0 0 ' + width + 'px', 'important');
-      dockItem.style.setProperty('height', height + 'px', 'important');
-      dockItem.style.setProperty('max-height', height + 'px', 'important');
-      root.style.setProperty('height', '100%', 'important');
-      root.style.setProperty('max-height', '100%', 'important');
+      var width = Math.max(320, Math.min(680, Math.floor(window.innerWidth * 0.46), window.innerWidth - 24));
+      var height = Math.max(320, Math.min(1000, Math.floor(window.innerHeight * (root.classList.contains('koc-expanded') ? 0.88 : 0.72)), window.innerHeight - 32));
+      root.style.setProperty('width', width + 'px', 'important');
+      root.style.setProperty('max-width', 'calc(100vw - 24px)', 'important');
+      root.style.setProperty('height', height + 'px', 'important');
+      root.style.setProperty('max-height', 'calc(100vh - 24px)', 'important');
     }
-      window.__kushindoSharedDockSyncV1 = function () {
-          const chatRoot = document.getElementById("chatRoot");
-          if (!chatRoot || document.visibilityState !== "visible" || !document.hasFocus()) return;
-          const launcherIds = ["kf-native-chat-button", "kss-launcher", "koc-launcher"];
-          const dockIds = ["kf-native-chat-dock-item", "kss-native-dock-item", "koc-native-dock-item"];
-          const liveNativeItem = Array.from(chatRoot.querySelectorAll('[class*="item___"]'))
-            .find(item => !dockIds.includes(item.id) && item.parentElement);
-          if (!liveNativeItem) return;
-          const row = liveNativeItem.parentElement;
-          for (const id of dockIds) {
-            const item = document.getElementById(id);
-            if (item && item.isConnected && item.parentElement !== row) row.insertBefore(item, liveNativeItem.nextSibling);
-          }
-          const set = (node, property, value) => {
-            if (node.style.getPropertyValue(property) !== value || node.style.getPropertyPriority(property) !== "important") {
-              node.style.setProperty(property, value, "important");
-            }
-          };
-          const utilityIds = ["people_panel", "notes_panel", "settings_panel"];
-          let offset = 0;
-          for (const id of utilityIds) {
-            const panel = chatRoot.querySelector('[id="' + id + '"]');
-            if (!panel || panel.offsetParent === null) continue;
-            const item = panel.closest('[class*="item___"]');
-            if (item && item.classList.contains("pda-floating-window")) continue;
-            const measured = item || panel;
-            const rect = measured.getBoundingClientRect();
-            const width = rect.width > 0 ? Math.round(rect.width) :
-              (parseInt(panel.style.width, 10) || parseInt(measured.style.width, 10) ||
-               measured.offsetWidth || panel.offsetWidth || 300);
-            if (width > 0) offset += width + 3;
-          }
-          const buttons = Array.from(chatRoot.querySelectorAll('[id^="chat_panel_button:"]'));
-          for (const id of launcherIds) {
-            const launcher = document.getElementById(id);
-            if (launcher && launcher.parentElement) buttons.push(launcher);
-          }
-          buttons.sort((a, b) => {
-            if (a === b) return 0;
-            return (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) ? -1 : 1;
-          });
-          for (const button of buttons.reverse()) {
-            const launcherIndex = launcherIds.indexOf(button.id);
-            if (launcherIndex !== -1) {
-              const dockItem = document.getElementById(dockIds[launcherIndex]);
-              if (dockItem && dockItem.isConnected) {
-                set(dockItem, "transform", "translateX(-" + offset + "px)");
-                set(dockItem, "transition-duration", "150ms");
-                const panel = dockItem.firstElementChild;
-                const rect = panel ? panel.getBoundingClientRect() : dockItem.getBoundingClientRect();
-                const width = Math.max(340, Math.round(rect.width || 340));
-                offset += width + 3;
-              }
-              continue;
-            }
-            const channelId = button.id.slice("chat_panel_button:".length).toLowerCase().trim();
-            if (!channelId || utilityIds.includes(channelId)) continue;
-            const panel = Array.from(chatRoot.querySelectorAll("[id]"))
-              .find(node => node.id.toLowerCase() === channelId);
-            if (!panel) continue;
-            const item = panel.closest('[class*="item___"]');
-            if (!item || item.offsetParent === null || item.classList.contains("pda-floating-window")) continue;
-            const chatBox = item.querySelector('[class*="root___Ex8tg"]') || item.firstElementChild;
-            const width = (chatBox && parseInt(chatBox.style.width, 10)) ||
-              (chatBox && chatBox.offsetWidth) || 300;
-            set(item, "transform", "translateX(-" + offset + "px)");
-            set(item, "transition-duration", "150ms");
-            offset += width + 3;
-          }
-          // If a launcher is temporarily outside Torn's toolbar, keep its window
-          // anchored to that launcher rather than allowing it into page flow.
-          for (let i = 0; i < launcherIds.length; i++) {
-            const launcher = document.getElementById(launcherIds[i]);
-            const dockItem = document.getElementById(dockIds[i]);
-            if (!launcher || !dockItem || !dockItem.isConnected) continue;
-            if (!buttons.includes(launcher)) {
-              const rect = launcher.getBoundingClientRect();
-              set(dockItem, "transform", "translateX(-" + Math.max(0, window.innerWidth - rect.right) + "px)");
-            }
-          }
-      };
-    function syncKocDockSlot() {
-      if (!dockItem || !dockItem.isConnected || !chatRoot || document.visibilityState !== 'visible' || !document.hasFocus()) return;
-      applyKocResponsiveSize();
-      window.__kushindoSharedDockSyncV1();
-    }
-    function scheduleKocDockSlot() { [0,80,220,450].forEach(function(delay){setTimeout(syncKocDockSlot,delay);}); }
-    if (chatRoot) {
-      var kocDockObserver = new MutationObserver(function(records) {
-        var changed = records.some(function(record) {
-          if (record.type === 'attributes') return record.attributeName === 'class' || record.attributeName === 'aria-hidden';
-          return record.addedNodes.length > 0 || record.removedNodes.length > 0;
-        });
-        if (changed) scheduleKocDockSlot();
-      });
-      kocDockObserver.observe(chatRoot,{childList:true,subtree:true,attributes:true,attributeFilter:['class','aria-hidden']});
-    }
-    window.addEventListener('resize',function(){applyKocResponsiveSize();scheduleKocDockSlot();});
-    window.addEventListener('focus',scheduleKocDockSlot);
-    document.addEventListener('visibilitychange',scheduleKocDockSlot);
-    var dockReady = mountDockedWindow();
-    if (!dockReady) {
-      var dockObserver = new MutationObserver(function(){if(mountDockedWindow())dockObserver.disconnect();});
-      dockObserver.observe(document.body,{childList:true,subtree:true});
-      setTimeout(function(){dockObserver.disconnect();},10000);
-    }
-
+    window.addEventListener('resize', applyKocResponsiveSize);
+    applyKocResponsiveSize();
     var launcher = document.createElement('button');
     launcher.id = 'koc-launcher';
     launcher.textContent = 'OC';
@@ -583,17 +446,14 @@
     }
 
     launcher.addEventListener('click', function () {
-      var opening = dockItem ? dockItem.style.display === 'none' : root.style.display !== 'flex';
-      if (dockItem) dockItem.style.display = opening ? 'flex' : 'none';
-      root.style.display = 'flex';
-      if (!dockItem) root.style.display = opening ? 'flex' : 'none';
+      var opening = root.style.display === 'none';
+      root.style.display = opening ? 'flex' : 'none';
       if (opening) launcher.classList.add('active'); else launcher.classList.remove('active');
       applyKocResponsiveSize();
-      scheduleKocDockSlot();
     });
     root.querySelector('#koc-close').addEventListener('click', function () {
-      if (dockItem) dockItem.style.display='none'; else root.style.display='none';
-      launcher.classList.remove('active'); scheduleKocDockSlot();
+      root.style.display='none';
+      launcher.classList.remove('active');
     });
     root.querySelector('#koc-expand').addEventListener('click', function () {
       var expanded = root.classList.toggle('koc-expanded');
@@ -602,7 +462,7 @@
       button.title = expanded ? 'Collapse window' : 'Expand window';
       button.setAttribute('aria-label', button.title);
       button.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-      scheduleKocDockSlot();
+      applyKocResponsiveSize();
     });
     root.querySelector('#koc-settings').addEventListener('click', settings);
     root.querySelector('#koc-select-all').addEventListener('click',function(){state.selectedLevels=DEFAULT_LEVELS.slice();gmSet(LEVELS_KEY,state.selectedLevels);state.plan=[];state.unavailable=[];renderOverview();renderResults();});
