@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.1.6
+// @version      0.1.7
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.1.6';
+  var VERSION = '0.1.7';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
@@ -39,6 +39,8 @@
     '#' + ROOT_ID + ' .brand{font-size:15px;font-weight:800;letter-spacing:.3px;color:#d7b45a}',
     '#' + ROOT_ID + ' .sub{font-size:10px;color:#b58bd1;letter-spacing:1px;margin-top:3px}',
     '#' + ROOT_ID + ' .head-actions{display:flex;align-items:center;gap:6px;flex:none}',
+    '#' + ROOT_ID + ' .icon-btn{flex:none;width:28px;height:28px;padding:0;border:1px solid #8a7138;border-radius:6px;background:#33283d;color:#d7b45a;font:18px/24px Arial;cursor:pointer}',
+    '#' + ROOT_ID + ' .icon-btn:hover{background:#59451d;border-color:#ffe39a;box-shadow:0 0 12px #d7b45a99}',
     '#' + ROOT_ID + ' .close{flex:none;width:28px;height:28px;padding:0;border:1px solid #d7b45a;border-radius:6px;background:#33283d;color:#fff;font:700 21px/24px Arial;cursor:pointer}',
     '#' + ROOT_ID + ' .close:hover{background:#59451d;border-color:#ffe39a;box-shadow:0 0 12px #d7b45a99}',
     '#' + ROOT_ID + ' .body{padding:13px;overflow:auto;min-height:0;flex:1}',
@@ -352,9 +354,9 @@
     var style = document.createElement('style'); style.textContent = styleText; document.head.appendChild(style);
     var root = document.createElement('div'); root.id = ROOT_ID;
     root.innerHTML =
-      '<div class="head"><div><div class="brand">KUSHINDO OC OPTIMIZER</div><div class="sub">EMPTY HEART. CLEAR MIND. BOUNDLESS SPIRIT.</div></div><div class="head-actions"><button class="close" id="koc-close" title="Close window" aria-label="Close window">×</button></div></div>' +
-      '<div class="body"><div class="row"><button class="gold" id="koc-generate">GENERATE BEST SQUADS</button><button id="koc-refresh">Refresh CPR</button><button id="koc-settings">Settings</button></div>' +
-      '<div id="koc-status" class="status warn">Add your TornStats API key in Settings, then refresh CPR.</div><div class="row" id="koc-stats"></div>' +
+      '<div class="head"><div><div class="brand">KUSHINDO OC OPTIMIZER</div><div class="sub">EMPTY HEART. CLEAR MIND. BOUNDLESS SPIRIT.</div></div><div class="head-actions"><button class="icon-btn" id="koc-settings" title="Settings" aria-label="Settings">⚙</button><button class="close" id="koc-close" title="Close window" aria-label="Close window">×</button></div></div>' +
+      '<div class="body"><div class="row"><button class="gold" id="koc-generate">GENERATE BEST SQUADS</button><button id="koc-refresh">Refresh CPR</button></div>' +
+      '<div id="koc-status" class="status warn">Add your TornStats API key using the gear icon, then refresh CPR.</div><div class="row" id="koc-stats"></div>' +
       '<div class="panel"><label for="koc-scenario">Organised crime scenario</label><select id="koc-scenario"><option>Load CPR first</option></select><div id="koc-sync" class="muted small" style="margin-top:8px">No CPR data loaded</div></div>' +
       '<div class="panel"><strong style="color:#d7b45a">Generated squads</strong><div class="muted small" style="margin:5px 0">CPR-based role assignments. Success predictions and checkpoint outcomes are not yet calculated.</div><div id="koc-results" class="muted">Load CPR and press Generate Best Squads.</div></div>' +
       '<div class="footer">Version ' + VERSION + ' · TornStats CPR only · No Torn API requests · CPR cache: 24 hours</div></div>';
