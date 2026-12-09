@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.3.0
+// @version      0.4.0
 // @downloadURL  https://raw.githubusercontent.com/kushindo514-del/kushindo-oc-optimizer/main/userscript/kushindo-oc-optimizer.user.js
 // @updateURL    https://raw.githubusercontent.com/kushindo514-del/kushindo-oc-optimizer/main/userscript/kushindo-oc-optimizer.user.js
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
@@ -18,7 +18,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.3.0';
+  var VERSION = '0.4.0';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_torn_faction_roster_v1';
@@ -31,7 +31,7 @@
   var CACHE_TTL = 24 * 60 * 60 * 1000;
   var ROSTER_CACHE_TTL = 24 * 60 * 60 * 1000;
   var ROOT_ID = 'kushindo-oc-optimizer-root';
-  var state = { data:null,names:{},rosterMembers:{},scenario:'',squads:[],plan:[],unavailable:[],selectedLevels:gmGet(LEVELS_KEY,DEFAULT_LEVELS),lastSync:null,busy:false,rosterSync:null,rosterWarning:'',rosterDiagnostic:'',coverageResult:null };
+  var state = { data:null,names:{},rosterMembers:{},scenario:'',squads:[],plan:[],unavailable:[],selectedLevels:gmGet(LEVELS_KEY,DEFAULT_LEVELS),lastSync:null,busy:false,rosterSync:null,rosterWarning:'',rosterDiagnostic:'',coverageResult:null,strategy:'big' };
 
   function gmGet(key, fallback) { try { var v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch (e) { return fallback; } }
   function gmSet(key, value) { try { GM_setValue(key, value); } catch (e) {} }
@@ -333,7 +333,7 @@
   function normName(x){return String(x||'').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');}
   function scenarioKeyFor(name){var n=normName(name);return scenariosList().find(function(k){return normName(k)===n;})||null;}
   function cprFor(member,slot){var role=slot[0].replace(/\\s+#\\d+$/,'').trim(),rates=member.rates||{};if(Number.isFinite(rates[role]))return rates[role];var k=Object.keys(rates).find(function(x){return normName(x)===normName(role);});return k?rates[k]:null;}
-  function assignThresholdSlots(slots,members){var n=slots.length,m=members.length,INF=1e6;if(m<n)return null;var cost=slots.map(function(sl){return members.map(function(mem){var x=cprFor(mem,sl);return x!==null&&x>=sl[1]?100-x:INF;});}),u=Array(n+1).fill(0),v=Array(m+1).fill(0),p=Array(m+1).fill(0),way=Array(m+1).fill(0);
+  function assignThresholdSlots(slots,members){var n=slots.length,m=members.length,INF=1e6;if(m<n)return null;var cost=slots.map(function(sl){return members.map(function(mem){var x=cprFor(mem,sl);return x!==null&&x>=sl[1]?x-sl[1]:INF;});}),u=Array(n+1).fill(0),v=Array(m+1).fill(0),p=Array(m+1).fill(0),way=Array(m+1).fill(0);
     for(var i=1;i<=n;i++){p[0]=i;var j0=0,minv=Array(m+1).fill(INF),used=Array(m+1).fill(false);do{used[j0]=true;var i0=p[j0],delta=INF,j1=0;for(var j=1;j<=m;j++){if(used[j])continue;var cur=cost[i0-1][j-1]-u[i0]-v[j];if(cur<minv[j]){minv[j]=cur;way[j]=j0;}if(minv[j]<delta){delta=minv[j];j1=j;}}if(delta>=INF/2)return null;for(var k=0;k<=m;k++){if(used[k]){u[p[k]]+=delta;v[k]-=delta;}else minv[k]-=delta;}j0=j1;}while(p[j0]!==0);do{var prev=way[j0];p[j0]=p[prev];j0=prev;}while(j0!==0);}
     var out=[];for(var col=1;col<=m;col++)if(p[col]){var sl=slots[p[col]-1],mem=members[col-1],x=cprFor(mem,sl);if(x===null||x<sl[1])return null;out.push({role:sl[0],minimum:sl[1],id:mem.id,cpr:x});}return out.length===n?out:null;
   }
@@ -389,8 +389,26 @@
     crime.slots=FULL_ROLE_CATALOG[name].split(',').map(function(slot,index){return [slot,thresholdFor(crime,slot,index)];});
   });
 
-  function generatePlan(){if(!state.data)throw Error('Load CPR data first.');if(!state.rosterSync||Date.now()-state.rosterSync>ROSTER_CACHE_TTL)throw Error('Faction roster is older than 24 hours. Press Refresh CPR to sync the current faction roster before building a plan.');var activeIds=Object.keys(state.rosterMembers||{});if(!activeIds.length)throw Error('The current faction roster is not available. Refresh the roster before building a plan; no CPR members were scanned.');var crimes=CRIMES.filter(function(c){return state.selectedLevels.indexOf(c.level)>=0;}).map(function(c){return Object.assign({},c,{scenarioKey:scenarioKeyFor(c.name)});});crimes.sort(function(a,b){return (b.value||0)-(a.value||0)||a.level-b.level||a.name.localeCompare(b.name);});var pool=activeIds.filter(function(id){return !!state.data.members[id];}).map(function(id){return {id:id,rates:{}};}),plan=[],unavailable=[];
-    crimes.forEach(function(c){if(!c.scenarioKey){unavailable.push({crime:c,reason:'No matching scenario CPR data.'});return;}var ms=pool.map(function(m){return {id:m.id,rates:state.data.members[m.id][c.scenarioKey]||{}};}),line=assignThresholdSlots(c.slots,ms);if(!line){var miss=c.slots.map(function(sl){var n=ms.filter(function(m){var x=cprFor(m,sl);return x!==null&&x>=sl[1];}).length;return n===0?sl[0]+' (min '+sl[1]+'%, none qualified)':null;}).filter(Boolean);unavailable.push({crime:c,reason:miss.length?miss.join(', '):'Not enough unique eligible members to fill every role.'});return;}var used={};line.forEach(function(x){used[x.id]=1;});plan.push({crime:c,assignment:line,average:line.reduce(function(a,x){return a+x.cpr;},0)/line.length});pool=pool.filter(function(m){return !used[m.id];});});state.plan=plan;state.unavailable=unavailable;return {plan:plan,unavailable:unavailable};}
+  function generatePlan(strategy){
+    if(!state.data)throw Error('Load CPR data first.');
+    if(!state.rosterSync||Date.now()-state.rosterSync>ROSTER_CACHE_TTL)throw Error('Faction roster is older than 24 hours. Press Refresh CPR to sync the current faction roster before building a plan.');
+    var activeIds=Object.keys(state.rosterMembers||{});
+    if(!activeIds.length)throw Error('The current faction roster is not available. Refresh the roster before building a plan; no CPR members were scanned.');
+    strategy=strategy==='count'?'count':'big';state.strategy=strategy;
+    var crimes=CRIMES.filter(function(c){return state.selectedLevels.indexOf(c.level)>=0;}).map(function(c){return Object.assign({},c,{scenarioKey:scenarioKeyFor(c.name)});});
+    if(strategy==='big')crimes.sort(function(a,b){return b.level-a.level||(b.value||0)-(a.value||0)||b.slots.length-a.slots.length||a.name.localeCompare(b.name);});
+    else crimes.sort(function(a,b){return a.slots.length-b.slots.length||(b.value||0)-(a.value||0)||a.level-b.level||a.name.localeCompare(b.name);});
+    var pool=activeIds.filter(function(id){return !!state.data.members[id];}).map(function(id){return {id:id,rates:{}};}),plan=[],unavailable=[];
+    crimes.forEach(function(c){
+      if(!c.scenarioKey){unavailable.push({crime:c,reason:'No matching scenario CPR data.'});return;}
+      var ms=pool.map(function(m){return {id:m.id,rates:state.data.members[m.id][c.scenarioKey]||{}};}),line=assignThresholdSlots(c.slots,ms);
+      if(!line){var miss=c.slots.map(function(sl){var n=ms.filter(function(m){var x=cprFor(m,sl);return x!==null&&x>=sl[1];}).length;return n===0?sl[0]+' (min '+sl[1]+'%, none qualified)':null;}).filter(Boolean);unavailable.push({crime:c,reason:miss.length?miss.join(', '):'Not enough unique eligible members to fill every role.'});return;}
+      var used={};line.forEach(function(x){used[x.id]=1;});
+      plan.push({crime:c,assignment:line,average:line.reduce(function(a,x){return a+x.cpr;},0)/line.length,headroom:line.reduce(function(a,x){return a+(x.cpr-x.minimum);},0)});
+      pool=pool.filter(function(m){return !used[m.id];});
+    });
+    state.plan=plan;state.unavailable=unavailable;return {plan:plan,unavailable:unavailable,strategy:strategy};
+  }
   function rewardText(v){return v>0?'~$'+v.toLocaleString('en-US'):'Value not listed';}
   function exportCompletedSquads(){
     if(!state.plan.length){alert('Build a plan with completed squads first.');return;}
@@ -412,12 +430,13 @@
     var t=document.getElementById('koc-results'),button=document.getElementById('koc-export-squads');
     if(!t)return;
     if(button)button.disabled=!state.plan.length;
-    if(!state.plan.length){t.innerHTML='<div class="status warn">No completed squads yet. Select levels and build the best-value plan.</div>';return;}
-    t.innerHTML=state.plan.map(function(x,i){
+    if(!state.plan.length){t.innerHTML='<div class="status warn">No completed squads yet. Select levels, then build a Big-Crime Plan or Maximum Squads plan.</div>';return;}
+    var strategyLabel=state.strategy==='count'?'MAXIMUM SQUADS · SMALLER CREWS FIRST':'BIG-CRIME PRIORITY · HIGHER LEVELS FIRST';
+    t.innerHTML='<div class="status ok">'+strategyLabel+' · '+state.plan.length+' completed squads</div>'+state.plan.map(function(x,i){
       var rows=x.assignment.map(function(a){
         return '<tr><td>'+esc(a.role)+' <span class="muted small">(min '+a.minimum+'%)</span></td><td>'+esc(memberName(a.id))+' <span class="muted small">['+esc(a.id)+']</span></td><td class="pct">'+a.cpr+'%</td></tr>';
       }).join('');
-      return '<div class="squad"><div class="squadhead"><strong>#'+(i+1)+' · '+esc(x.crime.name)+' <span class="muted">Lv '+x.crime.level+'</span></strong><span class="small">'+rewardText(x.crime.value)+'</span></div><div class="squadbody"><table><thead><tr><th>Role</th><th>Member</th><th style="text-align:right">CPR</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
+      return '<div class="squad"><div class="squadhead"><strong>#'+(i+1)+' · '+esc(x.crime.name)+' <span class="muted">Lv '+x.crime.level+'</span></strong><span class="small">'+rewardText(x.crime.value)+' · +'+x.headroom.toFixed(0)+'% CPR surplus</span></div><div class="squadbody"><table><thead><tr><th>Role</th><th>Member</th><th style="text-align:right">CPR</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
     }).join('');
   }
   function renderResultsLegacy() {
@@ -604,10 +623,10 @@
     var root = document.createElement('div'); root.id = ROOT_ID;
     root.innerHTML =
       '<div class="head"><div><div class="brand">KUSHINDO OC OPTIMIZER</div><div class="sub">EMPTY HEART. CLEAR MIND. BOUNDLESS SPIRIT.</div></div><div class="head-actions"><button class="icon-btn" id="koc-expand" title="Expand window" aria-label="Expand window" aria-expanded="false">⤢</button><button class="icon-btn" id="koc-settings" title="Settings" aria-label="Settings">⚙</button><button class="close" id="koc-close" title="Close window" aria-label="Close window">×</button></div></div>' +
-      '<div class="body"><div class="row koc-tabs"><button class="gold" data-koc-tab="dashboard">Dashboard</button><button data-koc-tab="coverage">TornStats Coverage</button></div><div id="koc-tab-dashboard" class="koc-tab-pane active"><div class="row"><button class="gold" id="koc-generate">BUILD BEST-VALUE PLAN</button><button id="koc-refresh">Refresh CPR</button><button id="koc-torn-key">Set Torn API Key</button></div>' +
+      '<div class="body"><div class="row koc-tabs"><button class="gold" data-koc-tab="dashboard">Dashboard</button><button data-koc-tab="coverage">TornStats Coverage</button></div><div id="koc-tab-dashboard" class="koc-tab-pane active"><div class="row"><button class="gold" id="koc-generate-big">BUILD BIG-CRIME PLAN</button><button id="koc-generate-count">MAXIMUM SQUADS</button><button id="koc-refresh">Refresh CPR</button><button id="koc-torn-key">Set Torn API Key</button></div>' +
       '<div id="koc-status" class="status warn">Add your TornStats API key using the gear icon, then refresh CPR.</div><div class="row" id="koc-stats"></div>' +
       '<div class="panel"><strong style="color:#d7b45a">OC difficulty levels</strong><div class="muted small">Select levels to include. All 10 are active by default.</div><div id="koc-levels" class="level-grid"></div><div class="row"><button id="koc-select-all">Select all</button><button id="koc-clear-all">Clear all</button></div><div id="koc-sync" class="muted small" style="margin-top:8px">No CPR data loaded</div></div>' +
-      '<div class="panel"><strong style="color:#d7b45a">Best-value OC plan</strong><div class="muted small" style="margin:5px 0">Ranked by published maximum reward estimates. Your personal CPR minimums are enforced. Each member is assigned once. Unlisted rewards remain unknown.</div><div class="row"><button class="gold" id="koc-export-squads" disabled>Export Completed Squads (CSV)</button></div><div id="koc-results" class="muted">Load CPR and build the plan.</div></div>' +
+      '<div class="panel"><strong style="color:#d7b45a">OC allocation plan</strong><div class="muted small" style="margin:5px 0">Minimum-fit matching uses the lowest eligible CPR surplus for each role, saving stronger specialists where possible. Big-Crime Plan prioritizes higher OC levels; Maximum Squads prioritizes smaller crews to fit more completed crimes. Personal minimums remain hard limits. Each member is assigned once.</div><div class="row"><button class="gold" id="koc-export-squads" disabled>Export Completed Squads (CSV)</button></div><div id="koc-results" class="muted">Load CPR and build the plan.</div></div>' +
       '</div><div id="koc-tab-coverage" class="koc-tab-pane">' +
       '<div class="panel"><strong style="color:#d7b45a">TornStats member coverage</strong><div class="muted small" style="margin:5px 0">Check which current Torn faction members are on TornStats and verified. The member list comes directly from the official Torn faction API.</div><div class="row"><button class="gold" id="koc-coverage-scan">Scan faction</button><button id="koc-coverage-refresh">Refresh roster</button></div><div id="koc-coverage-status" class="status warn">Open the faction Members roster page, then scan.</div><div id="koc-coverage-results"></div></div>' +
       '</div>' +
@@ -683,12 +702,12 @@
     root.querySelector('#koc-coverage-refresh').addEventListener('click', function () { runCoverageScan(true); });
     root.querySelector('#koc-select-all').addEventListener('click',function(){state.selectedLevels=DEFAULT_LEVELS.slice();gmSet(LEVELS_KEY,state.selectedLevels);state.plan=[];state.unavailable=[];renderOverview();renderResults();});
     root.querySelector('#koc-clear-all').addEventListener('click',function(){state.selectedLevels=[];gmSet(LEVELS_KEY,state.selectedLevels);state.plan=[];state.unavailable=[];renderOverview();renderResults();});
-    root.querySelector('#koc-generate').addEventListener('click', function () {
-      try {
-        var result = generatePlan(); renderResults();
-        status('Plan built: ' + result.plan.length + ' complete crime squad(s). No member is double-assigned. CPR requirements only.', result.plan.length ? 'ok' : 'warn');
-      } catch (e) { status(e.message, 'err'); }
-    });
+    function buildPlan(strategy){
+      try{var result=generatePlan(strategy);renderResults();var label=strategy==='count'?'Maximum Squads':'Big-Crime Priority';var assigned=result.plan.reduce(function(n,x){return n+x.assignment.length;},0);status(label+' plan built: '+result.plan.length+' completed crime squad(s), '+assigned+' member assignments. Minimum-fit matching used; no member is double-assigned and no CPR minimum was relaxed.',result.plan.length?'ok':'warn');}
+      catch(e){status(e.message,'err');}
+    }
+    root.querySelector('#koc-generate-big').addEventListener('click',function(){buildPlan('big');});
+    root.querySelector('#koc-generate-count').addEventListener('click',function(){buildPlan('count');});
     root.querySelector('#koc-refresh').addEventListener('click', function () {
       if (state.busy) return;
       state.busy = true; var button = root.querySelector('#koc-refresh'); button.disabled = true;
