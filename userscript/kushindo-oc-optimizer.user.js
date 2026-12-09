@@ -16,7 +16,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.2.6';
+  var VERSION = '0.2.7';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_torn_faction_roster_v1';
@@ -27,7 +27,7 @@
   var NAME_KEY = 'koc_member_names_v1';
   var LEVELS_KEY='koc_levels_v1', DEFAULT_LEVELS=[1,2,3,4,5,6,7,8,9,10];
   var CACHE_TTL = 24 * 60 * 60 * 1000;
-  var ROSTER_CACHE_TTL = 30 * 60 * 1000;
+  var ROSTER_CACHE_TTL = 24 * 60 * 60 * 1000;
   var ROOT_ID = 'kushindo-oc-optimizer-root';
   var state = { data:null,names:{},rosterMembers:{},scenario:'',squads:[],plan:[],unavailable:[],selectedLevels:gmGet(LEVELS_KEY,DEFAULT_LEVELS),lastSync:null,busy:false,rosterSync:null,rosterWarning:'',rosterDiagnostic:'' };
 
@@ -387,7 +387,7 @@
     crime.slots=FULL_ROLE_CATALOG[name].split(',').map(function(slot,index){return [slot,thresholdFor(crime,slot,index)];});
   });
 
-  function generatePlan(){if(!state.data)throw Error('Load CPR data first.');if(!state.rosterSync||Date.now()-state.rosterSync>ROSTER_CACHE_TTL)throw Error('Faction roster is older than 30 minutes. Press Refresh CPR to sync the current faction roster before building a plan.');var activeIds=Object.keys(state.rosterMembers||{});if(!activeIds.length)throw Error('The current faction roster is not available. Refresh the roster before building a plan; no CPR members were scanned.');var crimes=CRIMES.filter(function(c){return state.selectedLevels.indexOf(c.level)>=0;}).map(function(c){return Object.assign({},c,{scenarioKey:scenarioKeyFor(c.name)});});crimes.sort(function(a,b){return (b.value||0)-(a.value||0)||a.level-b.level||a.name.localeCompare(b.name);});var pool=activeIds.filter(function(id){return !!state.data.members[id];}).map(function(id){return {id:id,rates:{}};}),plan=[],unavailable=[];
+  function generatePlan(){if(!state.data)throw Error('Load CPR data first.');if(!state.rosterSync||Date.now()-state.rosterSync>ROSTER_CACHE_TTL)throw Error('Faction roster is older than 24 hours. Press Refresh CPR to sync the current faction roster before building a plan.');var activeIds=Object.keys(state.rosterMembers||{});if(!activeIds.length)throw Error('The current faction roster is not available. Refresh the roster before building a plan; no CPR members were scanned.');var crimes=CRIMES.filter(function(c){return state.selectedLevels.indexOf(c.level)>=0;}).map(function(c){return Object.assign({},c,{scenarioKey:scenarioKeyFor(c.name)});});crimes.sort(function(a,b){return (b.value||0)-(a.value||0)||a.level-b.level||a.name.localeCompare(b.name);});var pool=activeIds.filter(function(id){return !!state.data.members[id];}).map(function(id){return {id:id,rates:{}};}),plan=[],unavailable=[];
     crimes.forEach(function(c){if(!c.scenarioKey){unavailable.push({crime:c,reason:'No matching scenario CPR data.'});return;}var ms=pool.map(function(m){return {id:m.id,rates:state.data.members[m.id][c.scenarioKey]||{}};}),line=assignThresholdSlots(c.slots,ms);if(!line){var miss=c.slots.map(function(sl){var n=ms.filter(function(m){var x=cprFor(m,sl);return x!==null&&x>=sl[1];}).length;return n===0?sl[0]+' (min '+sl[1]+'%, none qualified)':null;}).filter(Boolean);unavailable.push({crime:c,reason:miss.length?miss.join(', '):'Not enough unique eligible members to fill every role.'});return;}var used={};line.forEach(function(x){used[x.id]=1;});plan.push({crime:c,assignment:line,average:line.reduce(function(a,x){return a+x.cpr;},0)/line.length});pool=pool.filter(function(m){return !used[m.id];});});state.plan=plan;state.unavailable=unavailable;return {plan:plan,unavailable:unavailable};}
   function rewardText(v){return v>0?'~$'+v.toLocaleString('en-US'):'Value not listed';}
   function renderResults(){var t=document.getElementById('koc-results');if(!t)return;if(!state.plan.length&&!state.unavailable.length){t.innerHTML='<div class="status warn">Select levels and build the best-value plan.</div>';return;}var html=state.plan.map(function(x,i){var rows=x.assignment.map(function(a){return '<tr><td>'+esc(a.role)+' <span class="muted small">(min '+a.minimum+'%)</span></td><td>'+esc(memberName(a.id))+' <span class="muted small">['+esc(a.id)+']</span></td><td class="pct">'+a.cpr+'%</td></tr>';}).join('');return '<div class="squad"><div class="squadhead"><strong>#'+(i+1)+' · '+esc(x.crime.name)+' <span class="muted">Lv '+x.crime.level+'</span></strong><span class="small">'+rewardText(x.crime.value)+'</span></div><div class="squadbody"><table><thead><tr><th>Role</th><th>Member</th><th style="text-align:right">CPR</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';}).join('');if(state.unavailable.length)html+='<div class="panel"><b style="color:#d7b45a">Not currently available</b>'+state.unavailable.map(function(x){return '<div style="padding:7px 0;border-bottom:1px solid #51452b"><b>'+esc(x.crime.name)+' · Lv '+x.crime.level+'</b><div class="missing">'+esc(x.reason)+'</div></div>';}).join('')+'</div>';t.innerHTML=html;}
@@ -555,7 +555,7 @@
       '</div><div id="koc-tab-coverage" class="koc-tab-pane">' +
       '<div class="panel"><strong style="color:#d7b45a">TornStats member coverage</strong><div class="muted small" style="margin:5px 0">Check which current Torn faction members are on TornStats and verified. The member list comes directly from the official Torn faction API.</div><div class="row"><button class="gold" id="koc-coverage-scan">Scan faction</button><button id="koc-coverage-refresh">Refresh roster</button></div><div id="koc-coverage-status" class="status warn">Open the faction Members roster page, then scan.</div><div id="koc-coverage-results"></div></div>' +
       '</div>' +
-      '<div class="footer">Version ' + VERSION + ' · Official Torn faction roster + TornStats CPR · Roster cache: 30 minutes · CPR cache: 24 hours</div></div>';
+      '<div class="footer">Version ' + VERSION + ' · Official Torn faction roster + TornStats CPR · Roster cache: 24 hours · CPR cache: 24 hours</div></div>';
     document.body.appendChild(root);
 
     function applyKocResponsiveSize() {
