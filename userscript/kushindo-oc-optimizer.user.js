@@ -23,8 +23,9 @@
   var NAME_KEY = 'koc_member_names_v1';
   var LEVELS_KEY='koc_levels_v1', DEFAULT_LEVELS=[1,2,3,4,5,6,7,8,9,10];
   var CACHE_TTL = 24 * 60 * 60 * 1000;
+  var ROSTER_CACHE_TTL = 30 * 60 * 1000;
   var ROOT_ID = 'kushindo-oc-optimizer-root';
-  var state = { data:null,names:{},scenario:'',squads:[],plan:[],unavailable:[],selectedLevels:gmGet(LEVELS_KEY,DEFAULT_LEVELS),lastSync:null,busy:false,rosterSync:null,rosterWarning:'',rosterDiagnostic:'' };
+  var state = { data:null,names:{},rosterMembers:{},scenario:'',squads:[],plan:[],unavailable:[],selectedLevels:gmGet(LEVELS_KEY,DEFAULT_LEVELS),lastSync:null,busy:false,rosterSync:null,rosterWarning:'',rosterDiagnostic:'' };
 
   function gmGet(key, fallback) { try { var v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch (e) { return fallback; } }
   function gmSet(key, value) { try { GM_setValue(key, value); } catch (e) {} }
@@ -169,8 +170,9 @@
     var key = keyValue();
     if (!key) return Promise.reject(new Error('TornStats API key is missing.'));
     var cached = gmGet(ROSTER_CACHE_KEY, null);
-    if (!force && cached && cached.names && Object.keys(cached.names).length && Date.now() - cached.fetchedAt < CACHE_TTL) {
-      state.names = cached.names;
+    if (!force && cached && cached.members && Object.keys(cached.members).length && Date.now() - cached.fetchedAt < ROSTER_CACHE_TTL) {
+      state.names = cached.names || {};
+      state.rosterMembers = cached.members;
       state.rosterSync = cached.fetchedAt;
       state.rosterWarning = '';
       return Promise.resolve(cached);
@@ -224,6 +226,7 @@
     }).then(function (data) {
       gmSet(ROSTER_CACHE_KEY, data);
       state.names = data.names;
+      state.rosterMembers = data.members;
       state.rosterSync = data.fetchedAt;
       state.rosterWarning = '';
       state.rosterDiagnostic = '';
@@ -392,7 +395,7 @@
     crime.slots=FULL_ROLE_CATALOG[name].split(',').map(function(slot,index){return [slot,thresholdFor(crime,slot,index)];});
   });
 
-  function generatePlan(){if(!state.data)throw Error('Load CPR data first.');var crimes=CRIMES.filter(function(c){return state.selectedLevels.indexOf(c.level)>=0;}).map(function(c){return Object.assign({},c,{scenarioKey:scenarioKeyFor(c.name)});});crimes.sort(function(a,b){return (b.value||0)-(a.value||0)||a.level-b.level||a.name.localeCompare(b.name);});var pool=Object.keys(state.data.members).map(function(id){return {id:id,rates:{}};}),plan=[],unavailable=[];
+  function generatePlan(){if(!state.data)throw Error('Load CPR data first.');var activeIds=Object.keys(state.rosterMembers||{});if(!activeIds.length)throw Error('The current faction roster is not available. Refresh the roster before building a plan; no CPR members were scanned.');var crimes=CRIMES.filter(function(c){return state.selectedLevels.indexOf(c.level)>=0;}).map(function(c){return Object.assign({},c,{scenarioKey:scenarioKeyFor(c.name)});});crimes.sort(function(a,b){return (b.value||0)-(a.value||0)||a.level-b.level||a.name.localeCompare(b.name);});var pool=activeIds.filter(function(id){return !!state.data.members[id];}).map(function(id){return {id:id,rates:{}};}),plan=[],unavailable=[];
     crimes.forEach(function(c){if(!c.scenarioKey){unavailable.push({crime:c,reason:'No matching scenario CPR data.'});return;}var ms=pool.map(function(m){return {id:m.id,rates:state.data.members[m.id][c.scenarioKey]||{}};}),line=assignThresholdSlots(c.slots,ms);if(!line){var miss=c.slots.map(function(sl){var n=ms.filter(function(m){var x=cprFor(m,sl);return x!==null&&x>=sl[1];}).length;return n===0?sl[0]+' (min '+sl[1]+'%, none qualified)':null;}).filter(Boolean);unavailable.push({crime:c,reason:miss.length?miss.join(', '):'Not enough unique eligible members to fill every role.'});return;}var used={};line.forEach(function(x){used[x.id]=1;});plan.push({crime:c,assignment:line,average:line.reduce(function(a,x){return a+x.cpr;},0)/line.length});pool=pool.filter(function(m){return !used[m.id];});});state.plan=plan;state.unavailable=unavailable;return {plan:plan,unavailable:unavailable};}
   function rewardText(v){return v>0?'~$'+v.toLocaleString('en-US'):'Value not listed';}
   function renderResults(){var t=document.getElementById('koc-results');if(!t)return;if(!state.plan.length&&!state.unavailable.length){t.innerHTML='<div class="status warn">Select levels and build the best-value plan.</div>';return;}var html=state.plan.map(function(x,i){var rows=x.assignment.map(function(a){return '<tr><td>'+esc(a.role)+' <span class="muted small">(min '+a.minimum+'%)</span></td><td>'+esc(memberName(a.id))+' <span class="muted small">['+esc(a.id)+']</span></td><td class="pct">'+a.cpr+'%</td></tr>';}).join('');return '<div class="squad"><div class="squadhead"><strong>#'+(i+1)+' · '+esc(x.crime.name)+' <span class="muted">Lv '+x.crime.level+'</span></strong><span class="small">'+rewardText(x.crime.value)+'</span></div><div class="squadbody"><table><thead><tr><th>Role</th><th>Member</th><th style="text-align:right">CPR</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';}).join('');if(state.unavailable.length)html+='<div class="panel"><b style="color:#d7b45a">Not currently available</b>'+state.unavailable.map(function(x){return '<div style="padding:7px 0;border-bottom:1px solid #51452b"><b>'+esc(x.crime.name)+' · Lv '+x.crime.level+'</b><div class="missing">'+esc(x.reason)+'</div></div>';}).join('')+'</div>';t.innerHTML=html;}
@@ -410,7 +413,7 @@
 
   function renderNames() { /* Names are loaded automatically from the TornStats faction roster. */ }
 
-  function renderOverview(){if(!state.data)return;var box=document.getElementById('koc-levels');if(box){box.innerHTML=DEFAULT_LEVELS.map(function(n){return '<label class="level-option"><input type="checkbox" data-level="'+n+'"'+(state.selectedLevels.indexOf(n)>=0?' checked':'')+'>Lv '+n+'</label>';}).join('');box.querySelectorAll('input').forEach(function(el){el.addEventListener('change',function(){var n=Number(el.getAttribute('data-level'));state.selectedLevels=el.checked?state.selectedLevels.concat([n]):state.selectedLevels.filter(function(x){return x!==n;});state.selectedLevels.sort(function(a,b){return a-b;});gmSet(LEVELS_KEY,state.selectedLevels);state.plan=[];state.unavailable=[];renderResults();});});}var stats=document.getElementById('koc-stats');if(stats)stats.innerHTML='<div class="stat"><b>'+Object.keys(state.data.members).length+'</b><span class="muted">Members with CPR</span></div><div class="stat"><b>'+CRIMES.filter(function(c){return state.selectedLevels.indexOf(c.level)>=0;}).length+'</b><span class="muted">Selected OC types</span></div><div class="stat"><b>'+state.selectedLevels.length+'/10</b><span class="muted">Levels active</span></div>';var sync=document.getElementById('koc-sync');if(sync)sync.textContent='Last CPR sync: '+timeText(state.lastSync)+' · roster names: '+timeText(state.rosterSync)+' · local cache: 24 hours';}
+  function renderOverview(){if(!state.data)return;var box=document.getElementById('koc-levels');if(box){box.innerHTML=DEFAULT_LEVELS.map(function(n){return '<label class="level-option"><input type="checkbox" data-level="'+n+'"'+(state.selectedLevels.indexOf(n)>=0?' checked':'')+'>Lv '+n+'</label>';}).join('');box.querySelectorAll('input').forEach(function(el){el.addEventListener('change',function(){var n=Number(el.getAttribute('data-level'));state.selectedLevels=el.checked?state.selectedLevels.concat([n]):state.selectedLevels.filter(function(x){return x!==n;});state.selectedLevels.sort(function(a,b){return a-b;});gmSet(LEVELS_KEY,state.selectedLevels);state.plan=[];state.unavailable=[];renderResults();});});}var stats=document.getElementById('koc-stats');if(stats)stats.innerHTML='<div class="stat"><b>'+Object.keys(state.data.members).filter(function(id){return !!(state.rosterMembers&&state.rosterMembers[id]);}).length+'</b><span class="muted">Faction members with CPR</span></div><div class="stat"><b>'+CRIMES.filter(function(c){return state.selectedLevels.indexOf(c.level)>=0;}).length+'</b><span class="muted">Selected OC types</span></div><div class="stat"><b>'+state.selectedLevels.length+'/10</b><span class="muted">Levels active</span></div>';var sync=document.getElementById('koc-sync');if(sync)sync.textContent='Last CPR sync: '+timeText(state.lastSync)+' · roster names: '+timeText(state.rosterSync)+' · local cache: 24 hours';}
     function renderAll() { renderOverview(); renderNames(); renderResults(); }
 
 
@@ -431,7 +434,9 @@
 
   function fetchCoverageRoster(force) {
     var cached = gmGet(ROSTER_CACHE_KEY, null);
-    if (!force && cached && cached.members && Object.keys(cached.members).length && Date.now() - cached.fetchedAt < CACHE_TTL) {
+    if (!force && cached && cached.members && Object.keys(cached.members).length && Date.now() - cached.fetchedAt < ROSTER_CACHE_TTL) {
+      state.rosterMembers = cached.members;
+      state.names = Object.assign({},state.names,cached.names || {});
       return Promise.resolve({ data:cached, cached:true });
     }
     var key = keyValue();
@@ -471,6 +476,7 @@
     return request('v2').catch(function () { return request('v1'); }).then(function (data) {
       gmSet(ROSTER_CACHE_KEY,data);
       state.names = Object.assign({},state.names,data.names || {});
+      state.rosterMembers = data.members;
       state.rosterSync = data.fetchedAt;
       return {data:data,cached:false};
     });
