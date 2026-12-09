@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.2.3
+// @version      0.2.4
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.2.3';
+  var VERSION = '0.2.4';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
@@ -83,6 +83,13 @@
     '#' + ROOT_ID + ' .level-option{display:flex;align-items:center;gap:5px;margin:0;padding:6px 4px;border:1px solid #51452b;border-radius:5px;background:#21192a;color:#f5f1e7;font-size:12px}',
     '#' + ROOT_ID + ' .level-option input{width:auto;margin:0;accent-color:#b58bd1}',
     '#' + ROOT_ID + ' .missing{color:#e4a4a4;font-size:11px}',
+    '#' + ROOT_ID + ' .coverage-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0}',
+    '#' + ROOT_ID + ' .coverage-stat{background:#1a1620;border:1px solid #51452b;border-radius:7px;padding:9px}',
+    '#' + ROOT_ID + ' .coverage-stat b{display:block;color:#d7b45a;font-size:20px}',
+    '#' + ROOT_ID + ' .coverage-stat span{font-size:10px;color:#d6cbdc}',
+    '#' + ROOT_ID + ' .coverage-list{max-height:180px;overflow:auto;margin-top:6px}',
+    '#' + ROOT_ID + ' .coverage-member{padding:6px 0;border-bottom:1px solid #51452b;display:flex;justify-content:space-between;gap:8px}',
+    '#' + ROOT_ID + ' .coverage-member:last-child{border-bottom:0}',
     '#koc-launcher{display:inline-flex;position:relative;align-items:center;justify-content:center;width:38px;min-width:38px;height:38px;margin:0 3px;padding:0;border:1px solid #d7b45a;border-radius:5px;background:linear-gradient(145deg,#30203c,#17121e);color:#fff;font:bold 11px Arial,sans-serif;line-height:1;cursor:pointer;vertical-align:middle;box-shadow:0 2px 7px #0006}',
     '#koc-launcher:hover{border-color:#f2d27a;background:linear-gradient(145deg,#59451d,#2b2111);color:#fff;box-shadow:0 0 0 2px #d7b45a99,0 0 18px #d7b45acc}',
     '#koc-launcher.koc-floating-launcher{position:fixed;right:12px;bottom:8px;z-index:2147482999}'
@@ -184,7 +191,15 @@
               reject(new Error('TornStats roster (' + version + ') returned no recognized names. ' + state.rosterDiagnostic));
               return;
             }
-            resolve({ names: names, fetchedAt: Date.now(), apiVersion: version });
+            var rosterMembers = {};
+            Object.keys(json.members).forEach(function (id) {
+              var item = json.members[id] || {};
+              rosterMembers[String(id)] = {
+                name: names[String(id)] || (typeof item === 'string' ? item : ''),
+                verified: item.verified === 1 || item.verified === '1' || item.verified === true
+              };
+            });
+            resolve({ names: names, members: rosterMembers, fetchedAt: Date.now(), apiVersion: version });
           },
           onerror: function () { reject(new Error('Could not connect to TornStats roster (' + version + ').')); },
           ontimeout: function () { reject(new Error('TornStats roster (' + version + ') request timed out.')); }
@@ -388,6 +403,124 @@
   function renderOverview(){if(!state.data)return;var box=document.getElementById('koc-levels');if(box){box.innerHTML=DEFAULT_LEVELS.map(function(n){return '<label class="level-option"><input type="checkbox" data-level="'+n+'"'+(state.selectedLevels.indexOf(n)>=0?' checked':'')+'>Lv '+n+'</label>';}).join('');box.querySelectorAll('input').forEach(function(el){el.addEventListener('change',function(){var n=Number(el.getAttribute('data-level'));state.selectedLevels=el.checked?state.selectedLevels.concat([n]):state.selectedLevels.filter(function(x){return x!==n;});state.selectedLevels.sort(function(a,b){return a-b;});gmSet(LEVELS_KEY,state.selectedLevels);state.plan=[];state.unavailable=[];renderResults();});});}var stats=document.getElementById('koc-stats');if(stats)stats.innerHTML='<div class="stat"><b>'+Object.keys(state.data.members).length+'</b><span class="muted">Members with CPR</span></div><div class="stat"><b>'+CRIMES.filter(function(c){return state.selectedLevels.indexOf(c.level)>=0;}).length+'</b><span class="muted">Selected OC types</span></div><div class="stat"><b>'+state.selectedLevels.length+'/10</b><span class="muted">Levels active</span></div>';var sync=document.getElementById('koc-sync');if(sync)sync.textContent='Last CPR sync: '+timeText(state.lastSync)+' · roster names: '+timeText(state.rosterSync)+' · local cache: 24 hours';}
     function renderAll() { renderOverview(); renderNames(); renderResults(); }
 
+
+  // TornStats coverage checker integrated into the optimizer; reuses its API key and roster cache.
+  function factionPageMembers() {
+    var links = Array.prototype.slice.call(document.querySelectorAll('a[href*="profiles.php?XID="]'));
+    var found = {};
+    links.forEach(function (link) {
+      var id = null;
+      try { id = new URL(link.href, location.origin).searchParams.get('XID'); } catch (e) {}
+      var name = (link.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!id || !/^\d+$/.test(id) || !name || name.length > 40) return;
+      if (/^(profile|view profile|message|attack)$/i.test(name)) return;
+      if (!found[id] || name.length > found[id].name.length) found[id] = { id:id, name:name };
+    });
+    return Object.keys(found).map(function (id) { return found[id]; });
+  }
+
+  function fetchCoverageRoster(force) {
+    var cached = gmGet(ROSTER_CACHE_KEY, null);
+    if (!force && cached && cached.members && Object.keys(cached.members).length && Date.now() - cached.fetchedAt < CACHE_TTL) {
+      return Promise.resolve({ data:cached, cached:true });
+    }
+    var key = keyValue();
+    if (!key) return Promise.reject(new Error('Add your TornStats API key in Settings first.'));
+    function request(version) {
+      return new Promise(function (resolve, reject) {
+        GM_xmlhttpRequest({
+          method:'GET',
+          url:'https://www.tornstats.com/api/' + version + '/' + encodeURIComponent(key) + '/faction/roster',
+          timeout:25000,
+          headers:{Accept:'application/json'},
+          onload:function (response) {
+            var json;
+            try { json = JSON.parse(response.responseText || '{}'); } catch (e) { reject(new Error('TornStats returned invalid roster JSON.')); return; }
+            if (response.status < 200 || response.status >= 300 || json.status !== true || !json.members || typeof json.members !== 'object') {
+              reject(new Error((json && json.message) || ('TornStats roster HTTP ' + response.status)));
+              return;
+            }
+            var names = namesFromPayload(json.members);
+            if (!Object.keys(names).length) names = namesFromPayload(json);
+            var members = {};
+            Object.keys(json.members).forEach(function (id) {
+              var item = json.members[id] || {};
+              members[String(id)] = {
+                name:names[String(id)] || (typeof item === 'string' ? item : ''),
+                verified:item.verified === 1 || item.verified === '1' || item.verified === true
+              };
+            });
+            if (!Object.keys(members).length) { reject(new Error('TornStats returned an empty faction roster.')); return; }
+            resolve({names:names,members:members,fetchedAt:Date.now(),apiVersion:version});
+          },
+          onerror:function () { reject(new Error('Could not connect to TornStats roster.')); },
+          ontimeout:function () { reject(new Error('TornStats roster request timed out.')); }
+        });
+      });
+    }
+    return request('v2').catch(function () { return request('v1'); }).then(function (data) {
+      gmSet(ROSTER_CACHE_KEY,data);
+      state.names = Object.assign({},state.names,data.names || {});
+      state.rosterSync = data.fetchedAt;
+      return {data:data,cached:false};
+    });
+  }
+
+  function renderCoverage(result) {
+    var target = document.getElementById('koc-coverage-results');
+    if (!target) return;
+    function list(items) {
+      return items.length ? items.map(function (m) {
+        return '<div class="coverage-member"><span>' + esc(m.name) + '</span><span class="muted small">[' + esc(m.id) + ']</span></div>';
+      }).join('') : '<div class="muted small">None</div>';
+    }
+    target.innerHTML =
+      '<div class="coverage-grid">' +
+        '<div class="coverage-stat"><b>' + result.verified.length + '</b><span>Verified</span></div>' +
+        '<div class="coverage-stat"><b>' + result.unverified.length + '</b><span>Unverified</span></div>' +
+        '<div class="coverage-stat"><b>' + result.missing.length + '</b><span>Not found</span></div>' +
+      '</div>' +
+      '<div class="panel"><strong>Not on TornStats (' + result.missing.length + ')</strong><div class="coverage-list">' + list(result.missing) + '</div></div>' +
+      '<div class="panel"><strong>On TornStats, not verified (' + result.unverified.length + ')</strong><div class="coverage-list">' + list(result.unverified) + '</div></div>' +
+      '<div class="panel"><strong>Verified (' + result.verified.length + ')</strong><div class="coverage-list">' + list(result.verified) + '</div></div>';
+  }
+
+  function runCoverageScan(force) {
+    var scan = document.getElementById('koc-coverage-scan');
+    var refresh = document.getElementById('koc-coverage-refresh');
+    var output = document.getElementById('koc-coverage-status');
+    if (state.coverageBusy) return;
+    var faction = factionPageMembers();
+    if (!faction.length) {
+      if (output) { output.className='status warn'; output.textContent='Open your faction Members roster page on Torn, then run the scan here. The checker reads the roster already displayed on the page; it does not call the Torn API.'; }
+      return;
+    }
+    state.coverageBusy = true;
+    if (scan) scan.disabled = true;
+    if (refresh) refresh.disabled = true;
+    if (output) { output.className='status'; output.textContent='Comparing ' + faction.length + ' faction members with TornStats…'; }
+    fetchCoverageRoster(force).then(function (response) {
+      var roster = response.data.members || {}, missing=[],unverified=[],verified=[];
+      faction.forEach(function (member) {
+        var record = roster[member.id];
+        if (!record) missing.push(member);
+        else if (!record.verified) unverified.push(member);
+        else verified.push(member);
+      });
+      renderCoverage({missing:missing,unverified:unverified,verified:verified});
+      if (output) {
+        output.className='status ok';
+        output.textContent='Compared ' + faction.length + ' faction members. TornStats roster: ' + (response.cached ? '24-hour cache' : 'freshly retrieved') + '. Last sync: ' + timeText(response.data.fetchedAt) + '.';
+      }
+    }).catch(function (error) {
+      if (output) { output.className='status err'; output.textContent=error.message; }
+    }).finally(function () {
+      state.coverageBusy = false;
+      if (scan) scan.disabled = false;
+      if (refresh) refresh.disabled = false;
+    });
+  }
+
   function settings() {
     var key = prompt('Enter the TornStats API key associated with your TornStats account. It is stored locally in your userscript manager and sent only to www.tornstats.com.');
     if (key === null) return;
@@ -406,6 +539,7 @@
       '<div class="body"><div class="row"><button class="gold" id="koc-generate">BUILD BEST-VALUE PLAN</button><button id="koc-refresh">Refresh CPR</button></div>' +
       '<div id="koc-status" class="status warn">Add your TornStats API key using the gear icon, then refresh CPR.</div><div class="row" id="koc-stats"></div>' +
       '<div class="panel"><strong style="color:#d7b45a">OC difficulty levels</strong><div class="muted small">Select levels to include. All 10 are active by default.</div><div id="koc-levels" class="level-grid"></div><div class="row"><button id="koc-select-all">Select all</button><button id="koc-clear-all">Clear all</button></div><div id="koc-sync" class="muted small" style="margin-top:8px">No CPR data loaded</div></div>' +
+      '<div class="panel"><strong style="color:#d7b45a">TornStats member coverage</strong><div class="muted small" style="margin:5px 0">Check which members of the faction roster are on TornStats and verified. Uses the same API key and 24-hour roster cache as the optimizer.</div><div class="row"><button class="gold" id="koc-coverage-scan">Scan faction</button><button id="koc-coverage-refresh">Refresh roster</button></div><div id="koc-coverage-status" class="status warn">Open the faction Members roster page, then scan.</div><div id="koc-coverage-results"></div></div>' +
       '<div class="panel"><strong style="color:#d7b45a">Best-value OC plan</strong><div class="muted small" style="margin:5px 0">Ranked by published maximum reward estimates. Your personal CPR minimums are enforced. Each member is assigned once. Unlisted rewards remain unknown.</div><div id="koc-results" class="muted">Load CPR and build the plan.</div></div>' +
       '<div class="footer">Version ' + VERSION + ' · TornStats CPR only · No Torn API requests · CPR cache: 24 hours</div></div>';
     document.body.appendChild(root);
@@ -465,6 +599,8 @@
       applyKocResponsiveSize();
     });
     root.querySelector('#koc-settings').addEventListener('click', settings);
+    root.querySelector('#koc-coverage-scan').addEventListener('click', function () { runCoverageScan(false); });
+    root.querySelector('#koc-coverage-refresh').addEventListener('click', function () { runCoverageScan(true); });
     root.querySelector('#koc-select-all').addEventListener('click',function(){state.selectedLevels=DEFAULT_LEVELS.slice();gmSet(LEVELS_KEY,state.selectedLevels);state.plan=[];state.unavailable=[];renderOverview();renderResults();});
     root.querySelector('#koc-clear-all').addEventListener('click',function(){state.selectedLevels=[];gmSet(LEVELS_KEY,state.selectedLevels);state.plan=[];state.unavailable=[];renderOverview();renderResults();});
     root.querySelector('#koc-generate').addEventListener('click', function () {
