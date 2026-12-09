@@ -2,11 +2,12 @@
 
 Personal Torn userscript for analysing faction CPR from TornStats, generating role-based OC plans, and checking faction-wide TornStats coverage.
 
-## Version 0.2.4
+## Version 0.2.5
 
 - Dashboard: refresh CPR, select OC difficulty levels, and build best-value OC plans.
 - TornStats Coverage tab: compare the faction's visible Members roster against the TornStats faction roster.
-- Coverage categories: verified, on TornStats but unverified, and not found.
+- Coverage categories: verified, on TornStats but unverified, not found, and not sharing CPR rates with the faction.
+- CPR sharing is checked by comparing faction member IDs against members with usable CPR data in the optimizer's loaded `/faction/cpr` response. If CPR has not been loaded yet, the checker clearly marks this check as not checked.
 - Player IDs are used for matching; names are display-only.
 - The coverage checker reuses the optimizer's TornStats API key and the shared 24-hour roster cache whenever the cached roster contains verification data.
 - A normal coverage scan uses cached TornStats roster data when available. Refresh roster makes one TornStats request (with a v1 fallback only if v2 fails).
