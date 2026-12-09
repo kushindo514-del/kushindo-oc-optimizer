@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.2.9
+// @version      0.3.0
 // @downloadURL  https://raw.githubusercontent.com/kushindo514-del/kushindo-oc-optimizer/main/userscript/kushindo-oc-optimizer.user.js
 // @updateURL    https://raw.githubusercontent.com/kushindo514-del/kushindo-oc-optimizer/main/userscript/kushindo-oc-optimizer.user.js
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
@@ -18,7 +18,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.2.9';
+  var VERSION = '0.3.0';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_torn_faction_roster_v1';
@@ -392,7 +392,34 @@
   function generatePlan(){if(!state.data)throw Error('Load CPR data first.');if(!state.rosterSync||Date.now()-state.rosterSync>ROSTER_CACHE_TTL)throw Error('Faction roster is older than 24 hours. Press Refresh CPR to sync the current faction roster before building a plan.');var activeIds=Object.keys(state.rosterMembers||{});if(!activeIds.length)throw Error('The current faction roster is not available. Refresh the roster before building a plan; no CPR members were scanned.');var crimes=CRIMES.filter(function(c){return state.selectedLevels.indexOf(c.level)>=0;}).map(function(c){return Object.assign({},c,{scenarioKey:scenarioKeyFor(c.name)});});crimes.sort(function(a,b){return (b.value||0)-(a.value||0)||a.level-b.level||a.name.localeCompare(b.name);});var pool=activeIds.filter(function(id){return !!state.data.members[id];}).map(function(id){return {id:id,rates:{}};}),plan=[],unavailable=[];
     crimes.forEach(function(c){if(!c.scenarioKey){unavailable.push({crime:c,reason:'No matching scenario CPR data.'});return;}var ms=pool.map(function(m){return {id:m.id,rates:state.data.members[m.id][c.scenarioKey]||{}};}),line=assignThresholdSlots(c.slots,ms);if(!line){var miss=c.slots.map(function(sl){var n=ms.filter(function(m){var x=cprFor(m,sl);return x!==null&&x>=sl[1];}).length;return n===0?sl[0]+' (min '+sl[1]+'%, none qualified)':null;}).filter(Boolean);unavailable.push({crime:c,reason:miss.length?miss.join(', '):'Not enough unique eligible members to fill every role.'});return;}var used={};line.forEach(function(x){used[x.id]=1;});plan.push({crime:c,assignment:line,average:line.reduce(function(a,x){return a+x.cpr;},0)/line.length});pool=pool.filter(function(m){return !used[m.id];});});state.plan=plan;state.unavailable=unavailable;return {plan:plan,unavailable:unavailable};}
   function rewardText(v){return v>0?'~$'+v.toLocaleString('en-US'):'Value not listed';}
-  function renderResults(){var t=document.getElementById('koc-results');if(!t)return;if(!state.plan.length&&!state.unavailable.length){t.innerHTML='<div class="status warn">Select levels and build the best-value plan.</div>';return;}var html=state.plan.map(function(x,i){var rows=x.assignment.map(function(a){return '<tr><td>'+esc(a.role)+' <span class="muted small">(min '+a.minimum+'%)</span></td><td>'+esc(memberName(a.id))+' <span class="muted small">['+esc(a.id)+']</span></td><td class="pct">'+a.cpr+'%</td></tr>';}).join('');return '<div class="squad"><div class="squadhead"><strong>#'+(i+1)+' · '+esc(x.crime.name)+' <span class="muted">Lv '+x.crime.level+'</span></strong><span class="small">'+rewardText(x.crime.value)+'</span></div><div class="squadbody"><table><thead><tr><th>Role</th><th>Member</th><th style="text-align:right">CPR</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';}).join('');if(state.unavailable.length)html+='<div class="panel"><b style="color:#d7b45a">Not currently available</b>'+state.unavailable.map(function(x){return '<div style="padding:7px 0;border-bottom:1px solid #51452b"><b>'+esc(x.crime.name)+' · Lv '+x.crime.level+'</b><div class="missing">'+esc(x.reason)+'</div></div>';}).join('')+'</div>';t.innerHTML=html;}
+  function exportCompletedSquads(){
+    if(!state.plan.length){alert('Build a plan with completed squads first.');return;}
+    function csv(value){return '"'+String(value==null?'':value).replace(/"/g,'""')+'"';}
+    var rows=[['Crime name','Role','Player name','Player ID','CPR rate']];
+    state.plan.forEach(function(squad){
+      squad.assignment.forEach(function(member){
+        rows.push([squad.crime.name,member.role,memberName(member.id),member.id,member.cpr+'%']);
+      });
+    });
+    var content='\\uFEFF'+rows.map(function(row){return row.map(csv).join(',');}).join('\\r\\n');
+    var blob=new Blob([content],{type:'text/csv;charset=utf-8;'});
+    var url=URL.createObjectURL(blob),link=document.createElement('a');
+    link.href=url;link.download='kushindo-completed-oc-squads-'+new Date().toISOString().slice(0,10)+'.csv';
+    document.body.appendChild(link);link.click();link.remove();
+    setTimeout(function(){URL.revokeObjectURL(url);},1000);
+  }
+  function renderResults(){
+    var t=document.getElementById('koc-results'),button=document.getElementById('koc-export-squads');
+    if(!t)return;
+    if(button)button.disabled=!state.plan.length;
+    if(!state.plan.length){t.innerHTML='<div class="status warn">No completed squads yet. Select levels and build the best-value plan.</div>';return;}
+    t.innerHTML=state.plan.map(function(x,i){
+      var rows=x.assignment.map(function(a){
+        return '<tr><td>'+esc(a.role)+' <span class="muted small">(min '+a.minimum+'%)</span></td><td>'+esc(memberName(a.id))+' <span class="muted small">['+esc(a.id)+']</span></td><td class="pct">'+a.cpr+'%</td></tr>';
+      }).join('');
+      return '<div class="squad"><div class="squadhead"><strong>#'+(i+1)+' · '+esc(x.crime.name)+' <span class="muted">Lv '+x.crime.level+'</span></strong><span class="small">'+rewardText(x.crime.value)+'</span></div><div class="squadbody"><table><thead><tr><th>Role</th><th>Member</th><th style="text-align:right">CPR</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
+    }).join('');
+  }
   function renderResultsLegacy() {
     var target = document.getElementById('koc-results');
     if (!target) return;
@@ -580,7 +607,7 @@
       '<div class="body"><div class="row koc-tabs"><button class="gold" data-koc-tab="dashboard">Dashboard</button><button data-koc-tab="coverage">TornStats Coverage</button></div><div id="koc-tab-dashboard" class="koc-tab-pane active"><div class="row"><button class="gold" id="koc-generate">BUILD BEST-VALUE PLAN</button><button id="koc-refresh">Refresh CPR</button><button id="koc-torn-key">Set Torn API Key</button></div>' +
       '<div id="koc-status" class="status warn">Add your TornStats API key using the gear icon, then refresh CPR.</div><div class="row" id="koc-stats"></div>' +
       '<div class="panel"><strong style="color:#d7b45a">OC difficulty levels</strong><div class="muted small">Select levels to include. All 10 are active by default.</div><div id="koc-levels" class="level-grid"></div><div class="row"><button id="koc-select-all">Select all</button><button id="koc-clear-all">Clear all</button></div><div id="koc-sync" class="muted small" style="margin-top:8px">No CPR data loaded</div></div>' +
-      '<div class="panel"><strong style="color:#d7b45a">Best-value OC plan</strong><div class="muted small" style="margin:5px 0">Ranked by published maximum reward estimates. Your personal CPR minimums are enforced. Each member is assigned once. Unlisted rewards remain unknown.</div><div id="koc-results" class="muted">Load CPR and build the plan.</div></div>' +
+      '<div class="panel"><strong style="color:#d7b45a">Best-value OC plan</strong><div class="muted small" style="margin:5px 0">Ranked by published maximum reward estimates. Your personal CPR minimums are enforced. Each member is assigned once. Unlisted rewards remain unknown.</div><div class="row"><button class="gold" id="koc-export-squads" disabled>Export Completed Squads (CSV)</button></div><div id="koc-results" class="muted">Load CPR and build the plan.</div></div>' +
       '</div><div id="koc-tab-coverage" class="koc-tab-pane">' +
       '<div class="panel"><strong style="color:#d7b45a">TornStats member coverage</strong><div class="muted small" style="margin:5px 0">Check which current Torn faction members are on TornStats and verified. The member list comes directly from the official Torn faction API.</div><div class="row"><button class="gold" id="koc-coverage-scan">Scan faction</button><button id="koc-coverage-refresh">Refresh roster</button></div><div id="koc-coverage-status" class="status warn">Open the faction Members roster page, then scan.</div><div id="koc-coverage-results"></div></div>' +
       '</div>' +
@@ -651,6 +678,7 @@
       });
     });
     root.querySelector('#koc-coverage-results').addEventListener('click', function (event) { var button = event.target.closest('[data-koc-export]'); if (button) exportCoverageList(button.getAttribute('data-koc-export')); });
+    root.querySelector('#koc-export-squads').addEventListener('click', exportCompletedSquads);
     root.querySelector('#koc-coverage-scan').addEventListener('click', function () { runCoverageScan(false); });
     root.querySelector('#koc-coverage-refresh').addEventListener('click', function () { runCoverageScan(true); });
     root.querySelector('#koc-select-all').addEventListener('click',function(){state.selectedLevels=DEFAULT_LEVELS.slice();gmSet(LEVELS_KEY,state.selectedLevels);state.plan=[];state.unavailable=[];renderOverview();renderResults();});
@@ -658,7 +686,7 @@
     root.querySelector('#koc-generate').addEventListener('click', function () {
       try {
         var result = generatePlan(); renderResults();
-        status('Plan built: ' + result.plan.length + ' complete crime squad(s); ' + result.unavailable.length + ' unavailable. No member is double-assigned. CPR requirements only.', result.plan.length ? 'ok' : 'warn');
+        status('Plan built: ' + result.plan.length + ' complete crime squad(s). No member is double-assigned. CPR requirements only.', result.plan.length ? 'ok' : 'warn');
       } catch (e) { status(e.message, 'err'); }
     });
     root.querySelector('#koc-refresh').addEventListener('click', function () {
