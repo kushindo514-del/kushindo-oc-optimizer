@@ -1,11 +1,12 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.2.5
+// @version      0.2.6
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
 // @connect      www.tornstats.com
+// @connect      api.torn.com
 // @grant        GM_xmlhttpRequest
 // @grant        GM_getValue
 // @grant        GM_setValue
@@ -15,10 +16,13 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.2.5';
+  var VERSION = '0.2.6';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
-  var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
+  var ROSTER_CACHE_KEY = 'koc_torn_faction_roster_v1';
+  var TS_ROSTER_CACHE_KEY = 'koc_tornstats_roster_v1';
+  var TORN_KEY_KEY = 'koc_torn_api_key_v1';
+  var FACTION_ID = '16247';
   var KEY_KEY = 'koc_tornstats_key_v1';
   var NAME_KEY = 'koc_member_names_v1';
   var LEVELS_KEY='koc_levels_v1', DEFAULT_LEVELS=[1,2,3,4,5,6,7,8,9,10];
@@ -166,9 +170,12 @@
     return { members: members, names: names, fetchedAt: Date.now() };
   }
 
+  function tornApiKey() { return String(gmGet(TORN_KEY_KEY, '') || '').trim(); }
+
+  // Same authoritative Torn faction lookup used by Kushindo Strike System.
   function fetchRoster(force) {
-    var key = keyValue();
-    if (!key) return Promise.reject(new Error('TornStats API key is missing.'));
+    var key = tornApiKey();
+    if (!key) return Promise.reject(new Error('Torn API key is missing. Use Set Torn API Key first. The key needs faction/basic access.'));
     var cached = gmGet(ROSTER_CACHE_KEY, null);
     if (!force && cached && cached.members && Object.keys(cached.members).length && Date.now() - cached.fetchedAt < ROSTER_CACHE_TTL) {
       state.names = cached.names || {};
@@ -177,60 +184,46 @@
       state.rosterWarning = '';
       return Promise.resolve(cached);
     }
-
-    function requestRoster(version) {
-      return new Promise(function (resolve, reject) {
-        GM_xmlhttpRequest({
-          method: 'GET',
-          url: 'https://www.tornstats.com/api/' + version + '/' + encodeURIComponent(key) + '/faction/roster',
-          timeout: 25000,
-          headers: { Accept: 'application/json' },
-          onload: function (response) {
-            var json;
-            try { json = JSON.parse(response.responseText || '{}'); } catch (e) { reject(new Error('TornStats roster (' + version + ') returned invalid JSON.')); return; }
-            if (response.status < 200 || response.status >= 300 || json.status !== true || !json.members || typeof json.members !== 'object') {
-              reject(new Error((json && json.message) || ('TornStats roster (' + version + ') HTTP ' + response.status)));
-              return;
-            }
-            var names = namesFromPayload(json.members);
-            // Some TornStats responses wrap roster data one level deeper or return IDs with string values.
-            if (!Object.keys(names).length) names = namesFromPayload(json);
-            if (!Object.keys(names).length) {
-              var firstId = Object.keys(json.members)[0];
-              var firstMember = firstId ? json.members[firstId] : null;
-              var shape = firstMember && typeof firstMember === 'object' ? Object.keys(firstMember).join(', ') : typeof firstMember;
-              state.rosterDiagnostic = 'Roster ' + version + ' response: ' + Object.keys(json.members).length + ' member entries; first ID ' + (firstId || 'none') + '; first entry type ' + (firstMember === null ? 'null' : typeof firstMember) + '; fields: ' + (shape || 'none') + '; top-level fields: ' + Object.keys(json).join(', ');
-              reject(new Error('TornStats roster (' + version + ') returned no recognized names. ' + state.rosterDiagnostic));
-              return;
-            }
-            var rosterMembers = {};
-            Object.keys(json.members).forEach(function (id) {
-              var item = json.members[id] || {};
-              rosterMembers[String(id)] = {
-                name: names[String(id)] || (typeof item === 'string' ? item : ''),
-                verified: item.verified === 1 || item.verified === '1' || item.verified === true
-              };
-            });
-            resolve({ names: names, members: rosterMembers, fetchedAt: Date.now(), apiVersion: version });
-          },
-          onerror: function () { reject(new Error('Could not connect to TornStats roster (' + version + ').')); },
-          ontimeout: function () { reject(new Error('TornStats roster (' + version + ') request timed out.')); }
-        });
+    return new Promise(function (resolve, reject) {
+      GM_xmlhttpRequest({
+        method: 'GET',
+        url: 'https://api.torn.com/faction/' + FACTION_ID + '?selections=basic&key=' + encodeURIComponent(key),
+        timeout: 25000,
+        headers: { Accept: 'application/json' },
+        onload: function (response) {
+          var json;
+          try { json = JSON.parse(response.responseText || '{}'); }
+          catch (e) { reject(new Error('Torn API returned invalid faction roster JSON.')); return; }
+          if (response.status < 200 || response.status >= 300 || json.error) {
+            reject(new Error('Torn faction roster failed: ' + (json && json.error ? json.error.error : 'HTTP ' + response.status)));
+            return;
+          }
+          if (!json.members || typeof json.members !== 'object' || Array.isArray(json.members)) {
+            reject(new Error('Torn API did not return a faction members object. Check that the API key has faction/basic access.'));
+            return;
+          }
+          var names = {}, members = {};
+          Object.keys(json.members).forEach(function (id) {
+            var item = json.members[id] || {};
+            names[String(id)] = String(item.name || ('Member ' + id));
+            members[String(id)] = { name: names[String(id)], position: String(item.position || '') };
+          });
+          if (!Object.keys(members).length) {
+            reject(new Error('Torn API returned an empty faction roster. Plan generation is blocked to prevent former members from being selected.'));
+            return;
+          }
+          var data = { names: names, members: members, fetchedAt: Date.now(), source: 'torn-api', factionId: FACTION_ID };
+          gmSet(ROSTER_CACHE_KEY, data);
+          state.names = names;
+          state.rosterMembers = members;
+          state.rosterSync = data.fetchedAt;
+          state.rosterWarning = '';
+          state.rosterDiagnostic = '';
+          resolve(data);
+        },
+        onerror: function () { reject(new Error('Could not connect to api.torn.com.')); },
+        ontimeout: function () { reject(new Error('Torn faction roster request timed out.')); }
       });
-    }
-
-    return requestRoster('v2').catch(function (v2Error) {
-      return requestRoster('v1').catch(function (v1Error) {
-        throw new Error('Roster lookup failed on v2 and v1. v2: ' + v2Error.message + ' v1: ' + v1Error.message);
-      });
-    }).then(function (data) {
-      gmSet(ROSTER_CACHE_KEY, data);
-      state.names = data.names;
-      state.rosterMembers = data.members;
-      state.rosterSync = data.fetchedAt;
-      state.rosterWarning = '';
-      state.rosterDiagnostic = '';
-      return data;
     });
   }
 
@@ -258,7 +251,6 @@
             state.data = data; state.lastSync = data.fetchedAt;
             if (data.names && Object.keys(data.names).length) {
               state.names = Object.assign({}, state.names, data.names);
-              gmSet(ROSTER_CACHE_KEY, { names: state.names, fetchedAt: Date.now(), source: 'cpr-response' });
             }
             fetchRoster(force).catch(function (e) { state.rosterWarning = e.message; }).then(function () { resolve(data); });
           } catch (e) { reject(e); }
@@ -419,24 +411,15 @@
 
   // TornStats coverage checker integrated into the optimizer; reuses its API key and roster cache.
   function factionPageMembers() {
-    var links = Array.prototype.slice.call(document.querySelectorAll('a[href*="profiles.php?XID="]'));
-    var found = {};
-    links.forEach(function (link) {
-      var id = null;
-      try { id = new URL(link.href, location.origin).searchParams.get('XID'); } catch (e) {}
-      var name = (link.textContent || '').replace(/\s+/g, ' ').trim();
-      if (!id || !/^\d+$/.test(id) || !name || name.length > 40) return;
-      if (/^(profile|view profile|message|attack)$/i.test(name)) return;
-      if (!found[id] || name.length > found[id].name.length) found[id] = { id:id, name:name };
+    return Object.keys(state.rosterMembers || {}).map(function (id) {
+      var member = state.rosterMembers[id] || {};
+      return { id: String(id), name: member.name || state.names[id] || ('Member ' + id) };
     });
-    return Object.keys(found).map(function (id) { return found[id]; });
   }
 
   function fetchCoverageRoster(force) {
-    var cached = gmGet(ROSTER_CACHE_KEY, null);
+    var cached = gmGet(TS_ROSTER_CACHE_KEY, null);
     if (!force && cached && cached.members && Object.keys(cached.members).length && Date.now() - cached.fetchedAt < ROSTER_CACHE_TTL) {
-      state.rosterMembers = cached.members;
-      state.names = Object.assign({},state.names,cached.names || {});
       return Promise.resolve({ data:cached, cached:true });
     }
     var key = keyValue();
@@ -474,7 +457,7 @@
       });
     }
     return request('v2').catch(function () { return request('v1'); }).then(function (data) {
-      gmSet(ROSTER_CACHE_KEY,data);
+      gmSet(TS_ROSTER_CACHE_KEY,data);
       state.names = Object.assign({},state.names,data.names || {});
       state.rosterMembers = data.members;
       state.rosterSync = data.fetchedAt;
@@ -506,28 +489,29 @@
     var refresh = document.getElementById('koc-coverage-refresh');
     var output = document.getElementById('koc-coverage-status');
     if (state.coverageBusy) return;
-    var faction = factionPageMembers();
-    if (!faction.length) {
-      if (output) { output.className='status warn'; output.textContent='Open your faction Members roster page on Torn, then run the scan here. The checker reads the roster already displayed on the page; it does not call the Torn API.'; }
-      return;
-    }
     state.coverageBusy = true;
     if (scan) scan.disabled = true;
     if (refresh) refresh.disabled = true;
-    if (output) { output.className='status'; output.textContent='Comparing ' + faction.length + ' faction members with TornStats…'; }
-    fetchCoverageRoster(force).then(function (response) {
-      var roster = response.data.members || {}, missing=[],unverified=[],verified=[];
-      faction.forEach(function (member) {
-        var record = roster[member.id];
-        if (!record) missing.push(member);
-        else if (!record.verified) unverified.push(member);
-        else verified.push(member);
+    if (output) { output.className='status'; output.textContent='Loading the current faction roster from Torn…'; }
+
+    fetchRoster(!!force).then(function () {
+      var faction = factionPageMembers();
+      if (!faction.length) throw new Error('Torn returned no current faction members. Coverage scan stopped.');
+      if (output) { output.className='status'; output.textContent='Comparing ' + faction.length + ' current faction members with TornStats…'; }
+      return fetchCoverageRoster(!!force).then(function (response) {
+        var roster = response.data.members || {}, missing=[],unverified=[],verified=[];
+        faction.forEach(function (member) {
+          var record = roster[member.id];
+          if (!record) missing.push(member);
+          else if (!record.verified) unverified.push(member);
+          else verified.push(member);
+        });
+        renderCoverage({missing:missing,unverified:unverified,verified:verified});
+        if (output) {
+          output.className='status ok';
+          output.textContent='Compared ' + faction.length + ' current faction members. Official Torn roster synced: ' + timeText(state.rosterSync) + '. TornStats roster: ' + (response.cached ? 'cached' : 'freshly retrieved') + '.';
+        }
       });
-      renderCoverage({missing:missing,unverified:unverified,verified:verified});
-      if (output) {
-        output.className='status ok';
-        output.textContent='Compared ' + faction.length + ' faction members. TornStats roster: ' + (response.cached ? '24-hour cache' : 'freshly retrieved') + '. Last sync: ' + timeText(response.data.fetchedAt) + '.';
-      }
     }).catch(function (error) {
       if (output) { output.className='status err'; output.textContent=error.message; }
     }).finally(function () {
@@ -546,20 +530,32 @@
     status('Key saved locally. Press Refresh CPR to retrieve faction data.', 'ok');
   }
 
+  function setTornApiKey() {
+    var key = prompt('Enter a Torn API key with faction/basic access. It is stored locally in your userscript manager and sent only to api.torn.com.');
+    if (key === null) return;
+    key = key.trim();
+    if (!key) { alert('No key entered.'); return; }
+    gmSet(TORN_KEY_KEY, key);
+    gmSet(ROSTER_CACHE_KEY, null);
+    state.rosterMembers = {};
+    state.rosterSync = null;
+    status('Torn API key saved locally. Press Refresh CPR to sync the official faction roster.', 'ok');
+  }
+
   function buildPanel() {
     if (document.getElementById(ROOT_ID)) return;
     var style = document.createElement('style'); style.textContent = styleText; document.head.appendChild(style);
     var root = document.createElement('div'); root.id = ROOT_ID;
     root.innerHTML =
       '<div class="head"><div><div class="brand">KUSHINDO OC OPTIMIZER</div><div class="sub">EMPTY HEART. CLEAR MIND. BOUNDLESS SPIRIT.</div></div><div class="head-actions"><button class="icon-btn" id="koc-expand" title="Expand window" aria-label="Expand window" aria-expanded="false">⤢</button><button class="icon-btn" id="koc-settings" title="Settings" aria-label="Settings">⚙</button><button class="close" id="koc-close" title="Close window" aria-label="Close window">×</button></div></div>' +
-      '<div class="body"><div class="row koc-tabs"><button class="gold" data-koc-tab="dashboard">Dashboard</button><button data-koc-tab="coverage">TornStats Coverage</button></div><div id="koc-tab-dashboard" class="koc-tab-pane active"><div class="row"><button class="gold" id="koc-generate">BUILD BEST-VALUE PLAN</button><button id="koc-refresh">Refresh CPR</button></div>' +
+      '<div class="body"><div class="row koc-tabs"><button class="gold" data-koc-tab="dashboard">Dashboard</button><button data-koc-tab="coverage">TornStats Coverage</button></div><div id="koc-tab-dashboard" class="koc-tab-pane active"><div class="row"><button class="gold" id="koc-generate">BUILD BEST-VALUE PLAN</button><button id="koc-refresh">Refresh CPR</button><button id="koc-torn-key">Set Torn API Key</button></div>' +
       '<div id="koc-status" class="status warn">Add your TornStats API key using the gear icon, then refresh CPR.</div><div class="row" id="koc-stats"></div>' +
       '<div class="panel"><strong style="color:#d7b45a">OC difficulty levels</strong><div class="muted small">Select levels to include. All 10 are active by default.</div><div id="koc-levels" class="level-grid"></div><div class="row"><button id="koc-select-all">Select all</button><button id="koc-clear-all">Clear all</button></div><div id="koc-sync" class="muted small" style="margin-top:8px">No CPR data loaded</div></div>' +
       '<div class="panel"><strong style="color:#d7b45a">Best-value OC plan</strong><div class="muted small" style="margin:5px 0">Ranked by published maximum reward estimates. Your personal CPR minimums are enforced. Each member is assigned once. Unlisted rewards remain unknown.</div><div id="koc-results" class="muted">Load CPR and build the plan.</div></div>' +
       '</div><div id="koc-tab-coverage" class="koc-tab-pane">' +
-      '<div class="panel"><strong style="color:#d7b45a">TornStats member coverage</strong><div class="muted small" style="margin:5px 0">Check which members of the faction roster are on TornStats and verified. Uses the same API key and 24-hour roster cache as the optimizer.</div><div class="row"><button class="gold" id="koc-coverage-scan">Scan faction</button><button id="koc-coverage-refresh">Refresh roster</button></div><div id="koc-coverage-status" class="status warn">Open the faction Members roster page, then scan.</div><div id="koc-coverage-results"></div></div>' +
+      '<div class="panel"><strong style="color:#d7b45a">TornStats member coverage</strong><div class="muted small" style="margin:5px 0">Check which current Torn faction members are on TornStats and verified. The member list comes directly from the official Torn faction API.</div><div class="row"><button class="gold" id="koc-coverage-scan">Scan faction</button><button id="koc-coverage-refresh">Refresh roster</button></div><div id="koc-coverage-status" class="status warn">Open the faction Members roster page, then scan.</div><div id="koc-coverage-results"></div></div>' +
       '</div>' +
-      '<div class="footer">Version ' + VERSION + ' · TornStats CPR only · No Torn API requests · CPR cache: 24 hours</div></div>';
+      '<div class="footer">Version ' + VERSION + ' · Official Torn faction roster + TornStats CPR · Roster cache: 30 minutes · CPR cache: 24 hours</div></div>';
     document.body.appendChild(root);
 
     function applyKocResponsiveSize() {
@@ -617,6 +613,7 @@
       applyKocResponsiveSize();
     });
     root.querySelector('#koc-settings').addEventListener('click', settings);
+    root.querySelector('#koc-torn-key').addEventListener('click', setTornApiKey);
     root.querySelectorAll('[data-koc-tab]').forEach(function (button) {
       button.addEventListener('click', function () {
         var tab = button.getAttribute('data-koc-tab');
@@ -647,8 +644,11 @@
     });
 
     var rosterCached = gmGet(ROSTER_CACHE_KEY, null);
-    if (rosterCached && rosterCached.names) { state.names = rosterCached.names; state.rosterSync = rosterCached.fetchedAt; }
-    if (rosterCached && rosterCached.members && Date.now() - rosterCached.fetchedAt < ROSTER_CACHE_TTL) state.rosterMembers = rosterCached.members;
+    if (rosterCached && rosterCached.members && Object.keys(rosterCached.members).length && Date.now() - rosterCached.fetchedAt < ROSTER_CACHE_TTL) {
+      state.names = rosterCached.names || {};
+      state.rosterMembers = rosterCached.members;
+      state.rosterSync = rosterCached.fetchedAt;
+    }
     var cached = gmGet(CACHE_KEY, null);
     if (cached && cached.members) {
       state.data = cached; state.lastSync = cached.fetchedAt; renderAll();
