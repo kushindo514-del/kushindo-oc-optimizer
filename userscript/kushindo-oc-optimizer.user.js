@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.2.4
+// @version      0.2.6
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.2.5';
+  var VERSION = '0.2.6';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
@@ -416,14 +416,62 @@
 
   // TornStats coverage checker integrated into the optimizer; reuses its API key and roster cache.
   function factionPageMembers() {
-    var links = Array.prototype.slice.call(document.querySelectorAll('a[href*="profiles.php?XID="]'));
+    // Never scan every profile link on the page: that also catches old members,
+    // forum mentions, attack links, and unrelated faction panels.
+    var profileSelector = 'a[href*="profiles.php?XID="]';
+    var visible = function (el) {
+      if (!el || !el.getBoundingClientRect) return false;
+      var rect = el.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+    };
+    var allLinks = Array.prototype.slice.call(document.querySelectorAll(profileSelector)).filter(visible);
+    var section = null;
+
+    // Find the actual Members section from its heading/tab label, then scope
+    // the scan to the smallest ancestor that contains the roster links.
+    var labels = Array.prototype.slice.call(document.querySelectorAll('h1,h2,h3,h4,[role="heading"],.title,.header,button,a,span'))
+      .filter(visible)
+      .filter(function (el) {
+        if (el.closest && el.closest('#' + ROOT_ID)) return false;
+        var label = (el.textContent || '').replace(/\\s+/g, ' ').trim();
+        return /^(?:faction\\s+)?members(?:\\s*\\(\\d+\\))?$/i.test(label);
+      });
+    for (var i = 0; i < labels.length && !section; i++) {
+      var parent = labels[i];
+      for (var depth = 0; parent && depth < 7; depth++, parent = parent.parentElement) {
+        if (parent.closest && parent.closest('#' + ROOT_ID)) break;
+        var count = parent.querySelectorAll ? parent.querySelectorAll(profileSelector).length : 0;
+        if (count >= 2) { section = parent; break; }
+      }
+    }
+
+    var scopedLinks = [];
+    if (section) {
+      scopedLinks = Array.prototype.slice.call(section.querySelectorAll(profileSelector)).filter(visible);
+    } else {
+      // Fallback is intentionally conservative: accept only profile links inside
+      // visible table rows in the main content, never arbitrary page-wide links.
+      var main = document.querySelector('main, #content, #mainContainer, #main');
+      if (main) {
+        scopedLinks = allLinks.filter(function (link) {
+          var row = link.closest('tr');
+          return row && main.contains(row) && visible(row);
+        });
+      }
+    }
+
     var found = {};
-    links.forEach(function (link) {
+    scopedLinks.forEach(function (link) {
       var id = null;
       try { id = new URL(link.href, location.origin).searchParams.get('XID'); } catch (e) {}
-      var name = (link.textContent || '').replace(/\s+/g, ' ').trim();
-      if (!id || !/^\d+$/.test(id) || !name || name.length > 40) return;
-      if (/^(profile|view profile|message|attack)$/i.test(name)) return;
+      if (!id || !/^\\d+$/.test(id)) return;
+
+      // When the roster uses rows, take the name from that row's profile link.
+      // In a heading-scoped list, use the link itself, but reject action labels.
+      var row = link.closest('tr, li, [class*="member-row"], [class*="memberRow"]');
+      if (row && section && !section.contains(row)) return;
+      var name = (link.textContent || '').replace(/\\s+/g, ' ').trim();
+      if (!name || name.length > 40 || /^(profile|view profile|message|attack)$/i.test(name)) return;
       if (!found[id] || name.length > found[id].name.length) found[id] = { id:id, name:name };
     });
     return Object.keys(found).map(function (id) { return found[id]; });
