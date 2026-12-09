@@ -24,7 +24,7 @@
   var LEVELS_KEY='koc_levels_v1', DEFAULT_LEVELS=[1,2,3,4,5,6,7,8,9,10];
   var CACHE_TTL = 24 * 60 * 60 * 1000;
   var ROOT_ID = 'kushindo-oc-optimizer-root';
-  var state = { data:null,names:{},scenario:'',squads:[],plan:[],unavailable:[],selectedLevels:gmGet(LEVELS_KEY,DEFAULT_LEVELS),lastSync:null,busy:false,rosterSync:null,rosterWarning:'',rosterDiagnostic:'' };
+  var state = { data:null,names:{},scenario:'',squads:[],plan:[],unavailable:[],selectedLevels:gmGet(LEVELS_KEY,DEFAULT_LEVELS),lastSync:null,busy:false,rosterSync:null,rosterWarning:'',rosterDiagnostic:'',coverageBusy:false };
 
   function gmGet(key, fallback) { try { var v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch (e) { return fallback; } }
   function gmSet(key, value) { try { GM_setValue(key, value); } catch (e) {} }
