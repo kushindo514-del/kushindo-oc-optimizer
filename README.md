@@ -1,54 +1,37 @@
 # Kushindo OC Optimizer
 
-Personal Torn userscript for analysing faction CPR from TornStats and generating role-based squad recommendations.
+Personal Torn userscript for analysing faction CPR from TornStats, generating role-based OC plans, and checking faction-wide TornStats coverage.
 
-## Test build 0.2.3
+## Version 0.2.4
 
-- Data source: TornStats faction CPR and roster endpoints.
-- The optimizer makes no requests to the Torn API.
+- Dashboard: refresh CPR, select OC difficulty levels, and build best-value OC plans.
+- TornStats Coverage tab: compare the faction's visible Members roster against the TornStats faction roster.
+- Coverage categories: verified, on TornStats but unverified, and not found.
+- Player IDs are used for matching; names are display-only.
+- The coverage checker reuses the optimizer's TornStats API key and the shared 24-hour roster cache whenever the cached roster contains verification data.
+- A normal coverage scan uses cached TornStats roster data when available. Refresh roster makes one TornStats request (with a v1 fallback only if v2 fails).
+- The checker reads member profile links from the faction Members page. It makes no Torn API requests.
+- CPR and roster data are cached locally for 24 hours.
 - The TornStats key is stored locally in Tampermonkey storage and sent only to www.tornstats.com.
-- CPR and roster data are cached locally for 24 hours; opening the panel and generating squads uses the cache.
-- Manual refresh is available.
-- Player names are matched automatically by ID using TornStats' faction roster endpoint.
 
-## Install the OC Optimizer
+## Install
 
-Install the main userscript:
+Install the userscript:
 
 https://raw.githubusercontent.com/kushindo514-del/kushindo-oc-optimizer/main/userscript/kushindo-oc-optimizer.user.js
 
-## TornStats Coverage Checker
+## Setup
 
-An optional companion userscript compares the visible member list on the Torn faction Members page with the TornStats faction roster.
-
-Install:
-
-https://raw.githubusercontent.com/kushindo514-del/kushindo-oc-optimizer/main/userscript/kushindo-tornstats-coverage-checker.user.js
-
-How it works:
-
-- Open your faction's Members roster page on Torn.
-- Click **TS CHECK**, then **SCAN FACTION**.
-- Members missing from TornStats are listed separately from members who are on TornStats but not verified.
-- Player IDs are used for matching; names are display-only.
-- The checker reads the faction member links from the page. It makes no Torn API requests.
-- TornStats roster data is cached locally for 24 hours. A normal scan uses the cache; **Refresh TornStats data** makes one TornStats request.
-- The checker is a companion userscript and has its own local TornStats key setting and cache. Enter the same TornStats key you use in the OC Optimizer.
-
-The checker does not send messages or change any player settings.
-
-## Main optimizer setup
-
-1. Install the main userscript in Tampermonkey.
+1. Install the userscript in Tampermonkey.
 2. Open Torn and click the Kushindo OC launcher.
-3. Open Settings and enter the TornStats API key associated with your TornStats account.
-4. Press Refresh CPR.
-5. Choose a scenario and press Generate Best Squads.
+3. Open Settings and enter your TornStats API key.
+4. Refresh CPR to load faction CPR data.
+5. Open the **TornStats Coverage** tab while viewing your faction's Members roster page and press **Scan faction**.
+6. Use **Refresh roster** only when you want to force a fresh TornStats roster lookup.
 
 Do not publish your key or commit it to GitHub.
 
 ## Known limitations
 
-- The coverage checker requires the faction Members roster page to be open and the member profile links to be present in the page.
-- Scenario roles are inferred from CPR data and the current role catalogue; CPR percentages are not exact difficulty-level or whole-OC success probabilities.
-- The optimizer's squad builder remains an evolving baseline.
+- Coverage compares the member links currently present in the faction Members page. If Torn paginates or lazily loads the roster, make sure the full member list is displayed before scanning.
+- The optimizer's crime role catalogue and squad planning logic are evolving. CPR percentages are not exact difficulty-level or whole-OC success probabilities.
