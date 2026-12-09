@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.2.7
+// @version      0.2.8
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.2.7';
+  var VERSION = '0.2.8';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
@@ -619,30 +619,22 @@
     }
     window.addEventListener('resize', applyKocResponsiveSize);
     applyKocResponsiveSize();
+    // Keep the launcher independent of Torn's changing header/toolbars.
+    // Torn replaces parts of its page during navigation; a header-injected
+    // button can be removed when that happens.
     var launcher = document.createElement('button');
     launcher.id = 'koc-launcher';
+    launcher.className = 'koc-floating-launcher';
     launcher.textContent = 'OC';
     launcher.title = 'Kushindo OC Optimizer';
-    var nativeAnchor = document.getElementById('people_panel_button') || document.getElementById('notes_settings_button');
-    if (nativeAnchor && nativeAnchor.parentElement) {
-      launcher.className = nativeAnchor.className;
-      launcher.style.cssText = 'display:inline-flex;position:relative;align-items:center;justify-content:center;width:38px;min-width:38px;height:38px;margin:0 3px;padding:0;border:1px solid #d7b45a;border-radius:5px;background:linear-gradient(145deg,#30203c,#17121e);color:#d7b45a;font:bold 11px Arial,sans-serif;cursor:pointer;vertical-align:middle;box-shadow:0 2px 7px #0006';
-      nativeAnchor.parentElement.insertBefore(launcher, nativeAnchor.nextSibling);
-    } else {
-      launcher.className = 'koc-floating-launcher';
-      document.body.appendChild(launcher);
-      var dockObserver = new MutationObserver(function () {
-        var anchor = document.getElementById('people_panel_button') || document.getElementById('notes_settings_button');
-        if (anchor && anchor.parentElement) {
-          launcher.className = anchor.className;
-          launcher.style.cssText = 'display:inline-flex;position:relative;align-items:center;justify-content:center;width:38px;min-width:38px;height:38px;margin:0 3px;padding:0;border:1px solid #d7b45a;border-radius:5px;background:linear-gradient(145deg,#30203c,#17121e);color:#d7b45a;font:bold 11px Arial,sans-serif;cursor:pointer;vertical-align:middle;box-shadow:0 2px 7px #0006';
-          anchor.parentElement.insertBefore(launcher, anchor.nextSibling);
-          dockObserver.disconnect();
-        }
-      });
-      dockObserver.observe(document.body, { childList:true, subtree:true });
-      setTimeout(function () { dockObserver.disconnect(); }, 10000);
-    }
+    launcher.type = 'button';
+    document.body.appendChild(launcher);
+
+    // Reattach the same button (and preserve its click handler) if Torn removes it.
+    var launcherObserver = new MutationObserver(function () {
+      if (!document.body.contains(launcher)) document.body.appendChild(launcher);
+    });
+    launcherObserver.observe(document.body, { childList:true, subtree:true });
 
     launcher.addEventListener('click', function () {
       var opening = getComputedStyle(root).display === 'none';
