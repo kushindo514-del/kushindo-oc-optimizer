@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.2.6
+// @version      0.2.7
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.2.6';
+  var VERSION = '0.2.7';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
@@ -604,7 +604,7 @@
       '<div class="panel"><strong style="color:#d7b45a">OC difficulty levels</strong><div class="muted small">Select levels to include. All 10 are active by default.</div><div id="koc-levels" class="level-grid"></div><div class="row"><button id="koc-select-all">Select all</button><button id="koc-clear-all">Clear all</button></div><div id="koc-sync" class="muted small" style="margin-top:8px">No CPR data loaded</div></div>' +
       '<div class="panel"><strong style="color:#d7b45a">Best-value OC plan</strong><div class="muted small" style="margin:5px 0">Ranked by published maximum reward estimates. Your personal CPR minimums are enforced. Each member is assigned once. Unlisted rewards remain unknown.</div><div id="koc-results" class="muted">Load CPR and build the plan.</div></div>' +
       '</div><div id="koc-tab-coverage" class="koc-tab-pane">' +
-      '<div class="panel"><strong style="color:#d7b45a">TornStats member coverage</strong><div class="muted small" style="margin:5px 0">Check TornStats membership and verification, plus who is not sharing CPR rates with the faction. CPR sharing is compared against the optimizer's loaded faction CPR data.</div><div class="row"><button class="gold" id="koc-coverage-scan">Scan faction</button><button id="koc-coverage-refresh">Refresh roster</button></div><div id="koc-coverage-status" class="status warn">Open the faction Members roster page, then scan.</div><div id="koc-coverage-results"></div></div>' +
+      '<div class="panel"><strong style="color:#d7b45a">TornStats member coverage</strong><div class="muted small" style="margin:5px 0">Check TornStats membership and verification, plus who is not sharing CPR rates with the faction. CPR sharing is compared against the loaded faction CPR data.</div><div class="row"><button class="gold" id="koc-coverage-scan">Scan faction</button><button id="koc-coverage-refresh">Refresh roster</button></div><div id="koc-coverage-status" class="status warn">Open the faction Members roster page, then scan.</div><div id="koc-coverage-results"></div></div>' +
       '</div>' +
       '<div class="footer">Version ' + VERSION + ' · TornStats CPR only · No Torn API requests · CPR cache: 24 hours</div></div>';
     document.body.appendChild(root);
