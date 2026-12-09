@@ -15,7 +15,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.2.4';
+  var VERSION = '0.2.5';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_roster_cache_v1';
@@ -57,7 +57,7 @@
     '#' + ROOT_ID + ' .koc-tabs button{flex:1}',
     '#' + ROOT_ID + ' .koc-tab-pane{display:none}',
     '#' + ROOT_ID + ' .koc-tab-pane.active{display:block}',
-    '#' + ROOT_ID + ' .coverage-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0}',
+    '#' + ROOT_ID + ' .coverage-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:9px 0}',
     '#' + ROOT_ID + ' .coverage-stat{background:#1a1620;border:1px solid #51452b;border-radius:7px;padding:10px}',
     '#' + ROOT_ID + ' .coverage-stat b{display:block;color:#d7b45a;font-size:20px}',
     '#' + ROOT_ID + ' .coverage-stat span{font-size:10px;color:#d6cbdc}',
@@ -486,10 +486,12 @@
     }
     target.innerHTML =
       '<div class="coverage-grid">' +
-        '<div class="coverage-stat"><b>' + result.verified.length + '</b><span>Verified</span></div>' +
+        '<div class="coverage-stat"><b>' + result.verified.length + '</b><span>Verified on TornStats</span></div>' +
         '<div class="coverage-stat"><b>' + result.unverified.length + '</b><span>Unverified</span></div>' +
-        '<div class="coverage-stat"><b>' + result.missing.length + '</b><span>Not found</span></div>' +
+        '<div class="coverage-stat"><b>' + result.missing.length + '</b><span>Not found on TornStats</span></div>' +
+        '<div class="coverage-stat"><b>' + (result.cprKnown ? result.notSharing.length : '—') + '</b><span>Not sharing CPR</span></div>' +
       '</div>' +
+      '<div class="panel"><strong>Not sharing CPR with the faction (' + (result.cprKnown ? result.notSharing.length : 'not checked') + ')</strong><div class="muted small">Compared against members returned by TornStats faction CPR. This is separate from TornStats verification.</div><div class="coverage-list">' + (result.cprKnown ? list(result.notSharing) : '<div class="muted small">Load or refresh CPR on the Dashboard, then run the scan again.</div>') + '</div></div>' +
       '<div class="panel"><strong>Not on TornStats (' + result.missing.length + ')</strong><div class="coverage-list">' + list(result.missing) + '</div></div>' +
       '<div class="panel"><strong>On TornStats, not verified (' + result.unverified.length + ')</strong><div class="coverage-list">' + list(result.unverified) + '</div></div>' +
       '<div class="panel"><strong>Verified (' + result.verified.length + ')</strong><div class="coverage-list">' + list(result.verified) + '</div></div>';
@@ -511,13 +513,16 @@
     if (output) { output.className='status'; output.textContent='Comparing ' + faction.length + ' faction members with TornStats…'; }
     fetchCoverageRoster(force).then(function (response) {
       var roster = response.data.members || {}, missing=[],unverified=[],verified=[];
+      var cprMembers = state.data && state.data.members ? state.data.members : null;
+      var notSharing = [];
       faction.forEach(function (member) {
         var record = roster[member.id];
         if (!record) missing.push(member);
         else if (!record.verified) unverified.push(member);
         else verified.push(member);
+        if (cprMembers && !Object.prototype.hasOwnProperty.call(cprMembers, member.id)) notSharing.push(member);
       });
-      renderCoverage({missing:missing,unverified:unverified,verified:verified});
+      renderCoverage({missing:missing,unverified:unverified,verified:verified,notSharing:notSharing,cprKnown:!!cprMembers});
       if (output) {
         output.className='status ok';
         output.textContent='Compared ' + faction.length + ' faction members. TornStats roster: ' + (response.cached ? '24-hour cache' : 'freshly retrieved') + '. Last sync: ' + timeText(response.data.fetchedAt) + '.';
@@ -551,7 +556,7 @@
       '<div class="panel"><strong style="color:#d7b45a">OC difficulty levels</strong><div class="muted small">Select levels to include. All 10 are active by default.</div><div id="koc-levels" class="level-grid"></div><div class="row"><button id="koc-select-all">Select all</button><button id="koc-clear-all">Clear all</button></div><div id="koc-sync" class="muted small" style="margin-top:8px">No CPR data loaded</div></div>' +
       '<div class="panel"><strong style="color:#d7b45a">Best-value OC plan</strong><div class="muted small" style="margin:5px 0">Ranked by published maximum reward estimates. Your personal CPR minimums are enforced. Each member is assigned once. Unlisted rewards remain unknown.</div><div id="koc-results" class="muted">Load CPR and build the plan.</div></div>' +
       '</div><div id="koc-tab-coverage" class="koc-tab-pane">' +
-      '<div class="panel"><strong style="color:#d7b45a">TornStats member coverage</strong><div class="muted small" style="margin:5px 0">Check which members of the faction roster are on TornStats and verified. Uses the same API key and 24-hour roster cache as the optimizer.</div><div class="row"><button class="gold" id="koc-coverage-scan">Scan faction</button><button id="koc-coverage-refresh">Refresh roster</button></div><div id="koc-coverage-status" class="status warn">Open the faction Members roster page, then scan.</div><div id="koc-coverage-results"></div></div>' +
+      '<div class="panel"><strong style="color:#d7b45a">TornStats member coverage</strong><div class="muted small" style="margin:5px 0">Check TornStats membership and verification, plus who is not sharing CPR rates with the faction. CPR sharing is compared against the optimizer's loaded faction CPR data.</div><div class="row"><button class="gold" id="koc-coverage-scan">Scan faction</button><button id="koc-coverage-refresh">Refresh roster</button></div><div id="koc-coverage-status" class="status warn">Open the faction Members roster page, then scan.</div><div id="koc-coverage-results"></div></div>' +
       '</div>' +
       '<div class="footer">Version ' + VERSION + ' · TornStats CPR only · No Torn API requests · CPR cache: 24 hours</div></div>';
     document.body.appendChild(root);
