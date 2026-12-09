@@ -1,7 +1,9 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.2.8
+// @version      0.2.9
+// @downloadURL  https://raw.githubusercontent.com/kushindo514-del/kushindo-oc-optimizer/main/userscript/kushindo-oc-optimizer.user.js
+// @updateURL    https://raw.githubusercontent.com/kushindo514-del/kushindo-oc-optimizer/main/userscript/kushindo-oc-optimizer.user.js
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -16,7 +18,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.2.8';
+  var VERSION = '0.2.9';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_torn_faction_roster_v1';
@@ -501,9 +503,14 @@
         '<div class="coverage-stat"><b>' + result.unverified.length + '</b><span>Unverified</span></div>' +
         '<div class="coverage-stat"><b>' + result.missing.length + '</b><span>Not found</span></div>' +
       '</div>' +
-      '<div class="panel"><div class="row" style="justify-content:space-between"><strong>Not on TornStats (' + result.missing.length + ')</strong><button data-koc-export="missing"' + (result.missing.length ? '' : ' disabled') + '>Export CSV</button></div><div class="coverage-list">' + list(result.missing) + '</div></div>' +
-      '<div class="panel"><div class="row" style="justify-content:space-between"><strong>On TornStats, not verified (' + result.unverified.length + ')</strong><button data-koc-export="unverified"' + (result.unverified.length ? '' : ' disabled') + '>Export CSV</button></div><div class="coverage-list">' + list(result.unverified) + '</div></div>' +
-      '<div class="panel"><div class="row" style="justify-content:space-between"><strong>Verified (' + result.verified.length + ')</strong><button data-koc-export="verified"' + (result.verified.length ? '' : ' disabled') + '>Export CSV</button></div><div class="coverage-list">' + list(result.verified) + '</div></div>';
+      '<div class="panel"><strong style="color:#d7b45a">EXPORT MEMBER LISTS</strong><div class="row" style="margin-top:9px;gap:6px">' +
+        '<button class="gold" data-koc-export="missing"' + (result.missing.length ? '' : ' disabled') + ' style="flex:1;min-width:0;padding:10px 5px">Export Not Found (' + result.missing.length + ')</button>' +
+        '<button data-koc-export="unverified"' + (result.unverified.length ? '' : ' disabled') + ' style="flex:1;min-width:0;padding:10px 5px">Export Unverified (' + result.unverified.length + ')</button>' +
+        '<button data-koc-export="verified"' + (result.verified.length ? '' : ' disabled') + ' style="flex:1;min-width:0;padding:10px 5px">Export Verified (' + result.verified.length + ')</button>' +
+      '</div></div>' +
+      '<div class="panel"><strong>Not on TornStats (' + result.missing.length + ')</strong><div class="coverage-list">' + list(result.missing) + '</div></div>' +
+      '<div class="panel"><strong>On TornStats, not verified (' + result.unverified.length + ')</strong><div class="coverage-list">' + list(result.unverified) + '</div></div>' +
+      '<div class="panel"><strong>Verified (' + result.verified.length + ')</strong><div class="coverage-list">' + list(result.verified) + '</div></div>';
   }
 
   function runCoverageScan(force) {
