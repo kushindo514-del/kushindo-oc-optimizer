@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.2.7
+// @version      0.2.8
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
 // @author       Kushindo
 // @match        https://www.torn.com/*
@@ -16,7 +16,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.2.7';
+  var VERSION = '0.2.8';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_torn_faction_roster_v1';
@@ -29,7 +29,7 @@
   var CACHE_TTL = 24 * 60 * 60 * 1000;
   var ROSTER_CACHE_TTL = 24 * 60 * 60 * 1000;
   var ROOT_ID = 'kushindo-oc-optimizer-root';
-  var state = { data:null,names:{},rosterMembers:{},scenario:'',squads:[],plan:[],unavailable:[],selectedLevels:gmGet(LEVELS_KEY,DEFAULT_LEVELS),lastSync:null,busy:false,rosterSync:null,rosterWarning:'',rosterDiagnostic:'' };
+  var state = { data:null,names:{},rosterMembers:{},scenario:'',squads:[],plan:[],unavailable:[],selectedLevels:gmGet(LEVELS_KEY,DEFAULT_LEVELS),lastSync:null,busy:false,rosterSync:null,rosterWarning:'',rosterDiagnostic:'',coverageResult:null };
 
   function gmGet(key, fallback) { try { var v = GM_getValue(key, fallback); return v === undefined ? fallback : v; } catch (e) { return fallback; } }
   function gmSet(key, value) { try { GM_setValue(key, value); } catch (e) {} }
@@ -465,7 +465,29 @@
     });
   }
 
+  function exportCoverageList(type) {
+    var result = state.coverageResult;
+    if (!result || !result[type]) return;
+    var labels = { missing:'Not on TornStats', unverified:'On TornStats, not verified', verified:'Verified' };
+    var items = result[type];
+    if (!items.length) { alert('There are no members in this list to export.'); return; }
+    function csv(value) { return '"' + String(value == null ? '' : value).replace(/"/g, '""') + '"'; }
+    var rows = [['Faction status','Player name','Torn ID']];
+    items.forEach(function (member) { rows.push([labels[type], member.name, member.id]); });
+    var content = '\\uFEFF' + rows.map(function (row) { return row.map(csv).join(','); }).join('\\r\\n');
+    var blob = new Blob([content], { type:'text/csv;charset=utf-8;' });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement('a');
+    link.href = url;
+    link.download = 'kushindo-tornstats-' + type + '-' + new Date().toISOString().slice(0,10) + '.csv';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+  }
+
   function renderCoverage(result) {
+    state.coverageResult = result;
     var target = document.getElementById('koc-coverage-results');
     if (!target) return;
     function list(items) {
@@ -479,9 +501,9 @@
         '<div class="coverage-stat"><b>' + result.unverified.length + '</b><span>Unverified</span></div>' +
         '<div class="coverage-stat"><b>' + result.missing.length + '</b><span>Not found</span></div>' +
       '</div>' +
-      '<div class="panel"><strong>Not on TornStats (' + result.missing.length + ')</strong><div class="coverage-list">' + list(result.missing) + '</div></div>' +
-      '<div class="panel"><strong>On TornStats, not verified (' + result.unverified.length + ')</strong><div class="coverage-list">' + list(result.unverified) + '</div></div>' +
-      '<div class="panel"><strong>Verified (' + result.verified.length + ')</strong><div class="coverage-list">' + list(result.verified) + '</div></div>';
+      '<div class="panel"><div class="row" style="justify-content:space-between"><strong>Not on TornStats (' + result.missing.length + ')</strong><button data-koc-export="missing"' + (result.missing.length ? '' : ' disabled') + '>Export CSV</button></div><div class="coverage-list">' + list(result.missing) + '</div></div>' +
+      '<div class="panel"><div class="row" style="justify-content:space-between"><strong>On TornStats, not verified (' + result.unverified.length + ')</strong><button data-koc-export="unverified"' + (result.unverified.length ? '' : ' disabled') + '>Export CSV</button></div><div class="coverage-list">' + list(result.unverified) + '</div></div>' +
+      '<div class="panel"><div class="row" style="justify-content:space-between"><strong>Verified (' + result.verified.length + ')</strong><button data-koc-export="verified"' + (result.verified.length ? '' : ' disabled') + '>Export CSV</button></div><div class="coverage-list">' + list(result.verified) + '</div></div>';
   }
 
   function runCoverageScan(force) {
@@ -621,6 +643,7 @@
         root.querySelectorAll('[data-koc-tab]').forEach(function (item) { item.classList.toggle('gold', item === button); });
       });
     });
+    root.querySelector('#koc-coverage-results').addEventListener('click', function (event) { var button = event.target.closest('[data-koc-export]'); if (button) exportCoverageList(button.getAttribute('data-koc-export')); });
     root.querySelector('#koc-coverage-scan').addEventListener('click', function () { runCoverageScan(false); });
     root.querySelector('#koc-coverage-refresh').addEventListener('click', function () { runCoverageScan(true); });
     root.querySelector('#koc-select-all').addEventListener('click',function(){state.selectedLevels=DEFAULT_LEVELS.slice();gmSet(LEVELS_KEY,state.selectedLevels);state.plan=[];state.unavailable=[];renderOverview();renderResults();});
