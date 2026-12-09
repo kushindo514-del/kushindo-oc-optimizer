@@ -53,6 +53,16 @@
     '#' + ROOT_ID + ' .close{flex:none;width:28px;height:28px;padding:0;border:1px solid #d7b45a;border-radius:6px;background:#33283d;color:#fff;font:700 21px/24px Arial;cursor:pointer}',
     '#' + ROOT_ID + ' .close:hover{background:#59451d;border-color:#ffe39a;box-shadow:0 0 12px #d7b45a99}',
     '#' + ROOT_ID + ' .body{padding:13px;overflow:auto;min-height:0;flex:1;max-height:48vh;transition:max-height 160ms ease}',
+    '#' + ROOT_ID + ' .koc-tabs{padding-bottom:9px;border-bottom:1px solid #51452b;margin-bottom:12px}',
+    '#' + ROOT_ID + ' .koc-tabs button{flex:1}',
+    '#' + ROOT_ID + ' .koc-tab-pane{display:none}',
+    '#' + ROOT_ID + ' .koc-tab-pane.active{display:block}',
+    '#' + ROOT_ID + ' .coverage-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin:9px 0}',
+    '#' + ROOT_ID + ' .coverage-stat{background:#1a1620;border:1px solid #51452b;border-radius:7px;padding:10px}',
+    '#' + ROOT_ID + ' .coverage-stat b{display:block;color:#d7b45a;font-size:20px}',
+    '#' + ROOT_ID + ' .coverage-stat span{font-size:10px;color:#d6cbdc}',
+    '#' + ROOT_ID + ' .coverage-list{max-height:230px;overflow:auto;margin-top:6px}',
+    '#' + ROOT_ID + ' .coverage-member{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid #51452b}',
     '#' + ROOT_ID + '.koc-expanded .body{max-height:86vh}',
     '#' + ROOT_ID + ' button,#' + ROOT_ID + ' select,#' + ROOT_ID + ' input{font:13px Arial,sans-serif}',
     '#' + ROOT_ID + ' button{border:0;border-radius:6px;padding:9px 11px;background:#33283d;color:#fff8e8;font-weight:700;cursor:pointer}',
@@ -536,11 +546,13 @@
     var root = document.createElement('div'); root.id = ROOT_ID;
     root.innerHTML =
       '<div class="head"><div><div class="brand">KUSHINDO OC OPTIMIZER</div><div class="sub">EMPTY HEART. CLEAR MIND. BOUNDLESS SPIRIT.</div></div><div class="head-actions"><button class="icon-btn" id="koc-expand" title="Expand window" aria-label="Expand window" aria-expanded="false">⤢</button><button class="icon-btn" id="koc-settings" title="Settings" aria-label="Settings">⚙</button><button class="close" id="koc-close" title="Close window" aria-label="Close window">×</button></div></div>' +
-      '<div class="body"><div class="row"><button class="gold" id="koc-generate">BUILD BEST-VALUE PLAN</button><button id="koc-refresh">Refresh CPR</button></div>' +
+      '<div class="body"><div class="row koc-tabs"><button class="gold" data-koc-tab="dashboard">Dashboard</button><button data-koc-tab="coverage">TornStats Coverage</button></div><div id="koc-tab-dashboard" class="koc-tab-pane active"><div class="row"><button class="gold" id="koc-generate">BUILD BEST-VALUE PLAN</button><button id="koc-refresh">Refresh CPR</button></div>' +
       '<div id="koc-status" class="status warn">Add your TornStats API key using the gear icon, then refresh CPR.</div><div class="row" id="koc-stats"></div>' +
       '<div class="panel"><strong style="color:#d7b45a">OC difficulty levels</strong><div class="muted small">Select levels to include. All 10 are active by default.</div><div id="koc-levels" class="level-grid"></div><div class="row"><button id="koc-select-all">Select all</button><button id="koc-clear-all">Clear all</button></div><div id="koc-sync" class="muted small" style="margin-top:8px">No CPR data loaded</div></div>' +
-      '<div class="panel"><strong style="color:#d7b45a">TornStats member coverage</strong><div class="muted small" style="margin:5px 0">Check which members of the faction roster are on TornStats and verified. Uses the same API key and 24-hour roster cache as the optimizer.</div><div class="row"><button class="gold" id="koc-coverage-scan">Scan faction</button><button id="koc-coverage-refresh">Refresh roster</button></div><div id="koc-coverage-status" class="status warn">Open the faction Members roster page, then scan.</div><div id="koc-coverage-results"></div></div>' +
       '<div class="panel"><strong style="color:#d7b45a">Best-value OC plan</strong><div class="muted small" style="margin:5px 0">Ranked by published maximum reward estimates. Your personal CPR minimums are enforced. Each member is assigned once. Unlisted rewards remain unknown.</div><div id="koc-results" class="muted">Load CPR and build the plan.</div></div>' +
+      '</div><div id="koc-tab-coverage" class="koc-tab-pane">' +
+      '<div class="panel"><strong style="color:#d7b45a">TornStats member coverage</strong><div class="muted small" style="margin:5px 0">Check which members of the faction roster are on TornStats and verified. Uses the same API key and 24-hour roster cache as the optimizer.</div><div class="row"><button class="gold" id="koc-coverage-scan">Scan faction</button><button id="koc-coverage-refresh">Refresh roster</button></div><div id="koc-coverage-status" class="status warn">Open the faction Members roster page, then scan.</div><div id="koc-coverage-results"></div></div>' +
+      '</div>' +
       '<div class="footer">Version ' + VERSION + ' · TornStats CPR only · No Torn API requests · CPR cache: 24 hours</div></div>';
     document.body.appendChild(root);
 
@@ -599,6 +611,13 @@
       applyKocResponsiveSize();
     });
     root.querySelector('#koc-settings').addEventListener('click', settings);
+    root.querySelectorAll('[data-koc-tab]').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var tab = button.getAttribute('data-koc-tab');
+        root.querySelectorAll('.koc-tab-pane').forEach(function (pane) { pane.classList.toggle('active', pane.id === 'koc-tab-' + tab); });
+        root.querySelectorAll('[data-koc-tab]').forEach(function (item) { item.classList.toggle('gold', item === button); });
+      });
+    });
     root.querySelector('#koc-coverage-scan').addEventListener('click', function () { runCoverageScan(false); });
     root.querySelector('#koc-coverage-refresh').addEventListener('click', function () { runCoverageScan(true); });
     root.querySelector('#koc-select-all').addEventListener('click',function(){state.selectedLevels=DEFAULT_LEVELS.slice();gmSet(LEVELS_KEY,state.selectedLevels);state.plan=[];state.unavailable=[];renderOverview();renderResults();});
