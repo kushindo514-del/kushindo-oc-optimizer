@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Kushindo OC Optimizer
 // @namespace    https://github.com/kushindo514-del/kushindo-oc-optimizer
-// @version      0.4.0
+// @version      0.4.1
 // @downloadURL  https://raw.githubusercontent.com/kushindo514-del/kushindo-oc-optimizer/main/userscript/kushindo-oc-optimizer.user.js
 // @updateURL    https://raw.githubusercontent.com/kushindo514-del/kushindo-oc-optimizer/main/userscript/kushindo-oc-optimizer.user.js
 // @description  Personal Kushindo organised-crime CPR analyzer and squad generator.
@@ -18,7 +18,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.4.0';
+  var VERSION = '0.4.1';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_torn_faction_roster_v1';
@@ -396,8 +396,13 @@
     if(!activeIds.length)throw Error('The current faction roster is not available. Refresh the roster before building a plan; no CPR members were scanned.');
     strategy=strategy==='count'?'count':'big';state.strategy=strategy;
     var crimes=CRIMES.filter(function(c){return state.selectedLevels.indexOf(c.level)>=0;}).map(function(c){return Object.assign({},c,{scenarioKey:scenarioKeyFor(c.name)});});
-    if(strategy==='big')crimes.sort(function(a,b){return b.level-a.level||(b.value||0)-(a.value||0)||b.slots.length-a.slots.length||a.name.localeCompare(b.name);});
-    else crimes.sort(function(a,b){return a.slots.length-b.slots.length||(b.value||0)-(a.value||0)||a.level-b.level||a.name.localeCompare(b.name);});
+    function priorityRank(crime){
+      if(crime.level===8&&crime.name==='Break the Bank')return 0;
+      if(crime.level===7&&crime.name==='Blast from the Past')return 0;
+      return 1;
+    }
+    if(strategy==='big')crimes.sort(function(a,b){return b.level-a.level||priorityRank(a)-priorityRank(b)||(b.value||0)-(a.value||0)||b.slots.length-a.slots.length||a.name.localeCompare(b.name);});
+    else crimes.sort(function(a,b){return a.level-b.level||priorityRank(a)-priorityRank(b)||a.slots.length-b.slots.length||(b.value||0)-(a.value||0)||a.name.localeCompare(b.name);});
     var pool=activeIds.filter(function(id){return !!state.data.members[id];}).map(function(id){return {id:id,rates:{}};}),plan=[],unavailable=[];
     crimes.forEach(function(c){
       if(!c.scenarioKey){unavailable.push({crime:c,reason:'No matching scenario CPR data.'});return;}
