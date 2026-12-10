@@ -648,8 +648,6 @@
     if(scan)scan.disabled=true;if(refresh)refresh.disabled=true;
     if(output){output.className='status';output.textContent=force?'Refreshing faction roster and CPR…':'Loading cached/current faction roster and CPR…';}
     state.roleScanPromise=fetchCpr(!!force).then(function(){
-      return fetchRoster(!!force);
-    }).then(function(){
       var scenario=scenarioKeyFor(crime.name);
       if(!scenario)throw new Error('TornStats has no CPR scenario matching "'+crime.name+'". No probability will be estimated.');
       var ids=Object.keys(state.rosterMembers||{});
