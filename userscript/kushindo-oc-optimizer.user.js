@@ -18,7 +18,7 @@
 (function () {
   'use strict';
 
-  var VERSION = '0.4.1';
+  var VERSION = '0.4.2';
   var API_BASE = 'https://www.tornstats.com/api/v2/';
   var CACHE_KEY = 'koc_cpr_cache_v1';
   var ROSTER_CACHE_KEY = 'koc_torn_faction_roster_v1';
@@ -601,6 +601,75 @@
     });
   }
 
+  function populateRoleScanner() {
+    var crimeSelect=document.getElementById('koc-role-crime');
+    var roleSelect=document.getElementById('koc-role-name');
+    if(!crimeSelect||!roleSelect)return;
+    var previous=crimeSelect.value;
+    crimeSelect.innerHTML=CRIMES.slice().sort(function(a,b){return a.level-b.level||a.name.localeCompare(b.name);}).map(function(c){return '<option value="'+esc(c.name)+'">L'+c.level+' · '+esc(c.name)+'</option>';}).join('');
+    if(previous&&CRIMES.some(function(c){return c.name===previous;}))crimeSelect.value=previous;
+    populateRoleOptions();
+  }
+
+  function populateRoleOptions() {
+    var crimeSelect=document.getElementById('koc-role-crime');
+    var roleSelect=document.getElementById('koc-role-name');
+    if(!crimeSelect||!roleSelect)return;
+    var crime=CRIMES.find(function(c){return c.name===crimeSelect.value;});
+    var previous=roleSelect.value;
+    var roles=crime?(crime.slots||[]).map(function(slot){return slot[0];}):[];
+    roleSelect.innerHTML=roles.map(function(role){return '<option value="'+esc(role)+'">'+esc(role)+'</option>';}).join('');
+    if(previous&&roles.indexOf(previous)>=0)roleSelect.value=previous;
+  }
+
+  function renderRoleResults(rows,crimeName,roleName) {
+    var target=document.getElementById('koc-role-results');
+    if(!target)return;
+    var available=rows.filter(function(x){return x.cpr!==null;});
+    var missing=rows.length-available.length;
+    var html='<div class="coverage-grid"><div class="coverage-stat"><b>'+rows.length+'</b><span>Faction members scanned</span></div><div class="coverage-stat"><b>'+available.length+'</b><span>Have role CPR</span></div><div class="coverage-stat"><b>'+missing+'</b><span>No matching CPR</span></div></div>';
+    if(!available.length){target.innerHTML=html+'<div class="status warn">No matching role CPR was found for this crime. Check the selected crime/role and refresh TornStats data.</div>';return;}
+    html+='<div class="muted small">Ranked highest CPR first · '+esc(crimeName)+' / '+esc(roleName)+'</div><table><thead><tr><th>#</th><th>Player</th><th>CPR</th><th></th></tr></thead><tbody>';
+    available.forEach(function(m,i){html+='<tr><td>'+(i+1)+'</td><td><a href="https://www.torn.com/profiles.php?XID='+encodeURIComponent(m.id)+'" target="_blank" rel="noopener" style="color:#91caff!important">'+esc(m.name)+'</a><div class="muted small">ID '+esc(m.id)+'</div></td><td class="pct">'+m.cpr.toFixed(2)+'%</td><td><button data-koc-role-pick="'+esc(m.id)+'" style="padding:6px 8px">Select</button></td></tr>';});
+    rows.filter(function(x){return x.cpr===null;}).forEach(function(m){html+='<tr><td>—</td><td>'+esc(m.name)+'<div class="muted small">ID '+esc(m.id)+'</div></td><td colspan="2" class="missing">No matching CPR data</td></tr>';});
+    html+='</tbody></table>';
+    target.innerHTML=html;
+  }
+
+  function runRoleScan(force) {
+    var scan=document.getElementById('koc-role-scan'),refresh=document.getElementById('koc-role-refresh');
+    var output=document.getElementById('koc-role-status');
+    var crimeName=document.getElementById('koc-role-crime').value;
+    var roleName=document.getElementById('koc-role-name').value;
+    var crime=CRIMES.find(function(c){return c.name===crimeName;});
+    if(state.roleScanBusy)return;
+    if(!crime||!roleName){if(output){output.className='status err';output.textContent='Choose a crime and role first.';}return;}
+    state.roleScanBusy=true;
+    if(scan)scan.disabled=true;if(refresh)refresh.disabled=true;
+    if(output){output.className='status';output.textContent=force?'Refreshing faction roster and CPR…':'Loading cached/current faction roster and CPR…';}
+    state.roleScanPromise=fetchCpr(!!force).then(function(){
+      return fetchRoster(!!force);
+    }).then(function(){
+      var scenario=scenarioKeyFor(crime.name);
+      if(!scenario)throw new Error('TornStats has no CPR scenario matching "'+crime.name+'". No probability will be estimated.');
+      var ids=Object.keys(state.rosterMembers||{});
+      if(!ids.length)throw new Error('Current faction roster is unavailable. Scan stopped.');
+      var rows=ids.map(function(id){
+        var memberData=state.data.members[id];
+        var rates=memberData&&memberData[scenario]?memberData[scenario]:{};
+        var cpr=cprFor({rates:rates},[roleName,0]);
+        return {id:id,name:(state.rosterMembers[id]&&state.rosterMembers[id].name)||state.names[id]||('Member '+id),cpr:Number.isFinite(cpr)?cpr:null};
+      });
+      rows.sort(function(a,b){if(a.cpr===null&&b.cpr!==null)return 1;if(a.cpr!==null&&b.cpr===null)return -1;if(a.cpr===null&&b.cpr===null)return a.name.localeCompare(b.name);return b.cpr-a.cpr||a.name.localeCompare(b.name);});
+      renderRoleResults(rows,crime.name,roleName);
+      var ranked=rows.filter(function(x){return x.cpr!==null;});
+      if(output){output.className='status '+(ranked.length?'ok':'warn');output.textContent='Scanned '+rows.length+' current faction members. '+ranked.length+' have CPR for this exact role; '+(rows.length-ranked.length)+' have no matching CPR data. CPR source: TornStats. Roster synced: '+timeText(state.rosterSync)+'.';}
+      var selected=document.getElementById('koc-role-selected');
+      if(selected)selected.textContent='No candidate selected. Use Select beside a player to mark your preferred fit.';
+    }).catch(function(error){if(output){output.className='status err';output.textContent=error.message;}});
+    state.roleScanPromise.then(function(){state.roleScanBusy=false;if(scan)scan.disabled=false;if(refresh)refresh.disabled=false;},function(){state.roleScanBusy=false;if(scan)scan.disabled=false;if(refresh)refresh.disabled=false;});
+  }
+
   function settings() {
     var key = prompt('Enter the TornStats API key associated with your TornStats account. It is stored locally in your userscript manager and sent only to www.tornstats.com.');
     if (key === null) return;
@@ -628,11 +697,11 @@
     var root = document.createElement('div'); root.id = ROOT_ID;
     root.innerHTML =
       '<div class="head"><div><div class="brand">KUSHINDO OC OPTIMIZER</div><div class="sub">EMPTY HEART. CLEAR MIND. BOUNDLESS SPIRIT.</div></div><div class="head-actions"><button class="icon-btn" id="koc-expand" title="Expand window" aria-label="Expand window" aria-expanded="false">⤢</button><button class="icon-btn" id="koc-settings" title="Settings" aria-label="Settings">⚙</button><button class="close" id="koc-close" title="Close window" aria-label="Close window">×</button></div></div>' +
-      '<div class="body"><div class="row koc-tabs"><button class="gold" data-koc-tab="dashboard">Dashboard</button><button data-koc-tab="coverage">TornStats Coverage</button></div><div id="koc-tab-dashboard" class="koc-tab-pane active"><div class="row"><button class="gold" id="koc-generate-big">BUILD BIG-CRIME PLAN</button><button id="koc-generate-count">MAXIMUM SQUADS</button><button id="koc-refresh">Refresh CPR</button><button id="koc-torn-key">Set Torn API Key</button></div>' +
+      '<div class="body"><div class="row koc-tabs"><button class="gold" data-koc-tab="dashboard">Dashboard</button><button data-koc-tab="role-scanner">Role Scanner</button><button data-koc-tab="coverage">TornStats Coverage</button></div><div id="koc-tab-dashboard" class="koc-tab-pane active"><div class="row"><button class="gold" id="koc-generate-big">BUILD BIG-CRIME PLAN</button><button id="koc-generate-count">MAXIMUM SQUADS</button><button id="koc-refresh">Refresh CPR</button><button id="koc-torn-key">Set Torn API Key</button></div>' +
       '<div id="koc-status" class="status warn">Add your TornStats API key using the gear icon, then refresh CPR.</div><div class="row" id="koc-stats"></div>' +
       '<div class="panel"><strong style="color:#d7b45a">OC difficulty levels</strong><div class="muted small">Select levels to include. All 10 are active by default.</div><div id="koc-levels" class="level-grid"></div><div class="row"><button id="koc-select-all">Select all</button><button id="koc-clear-all">Clear all</button></div><div id="koc-sync" class="muted small" style="margin-top:8px">No CPR data loaded</div></div>' +
       '<div class="panel"><strong style="color:#d7b45a">OC allocation plan</strong><div class="muted small" style="margin:5px 0">Minimum-fit matching uses the lowest eligible CPR surplus for each role, saving stronger specialists where possible. Big-Crime Plan prioritizes higher OC levels; Maximum Squads prioritizes smaller crews to fit more completed crimes. Personal minimums remain hard limits. Each member is assigned once.</div><div class="row"><button class="gold" id="koc-export-squads" disabled>Export Completed Squads (CSV)</button></div><div id="koc-results" class="muted">Load CPR and build the plan.</div></div>' +
-      '</div><div id="koc-tab-coverage" class="koc-tab-pane">' +
+      '</div><div id="koc-tab-role-scanner" class="koc-tab-pane"><div class="panel"><strong style="color:#d7b45a">FACTION-WIDE ROLE SCANNER</strong><div class="muted small" style="margin:5px 0">Choose any crime and role to rank every current faction member by their TornStats CPR for that exact position. Members without matching CPR remain visible at the bottom.</div><label for="koc-role-crime">Crime</label><select id="koc-role-crime"></select><label for="koc-role-name">Role</label><select id="koc-role-name"></select><div class="row"><button class="gold" id="koc-role-scan">Scan all faction CPR</button><button id="koc-role-refresh">Force refresh &amp; scan</button></div><div id="koc-role-status" class="status warn">Load CPR data, then choose a crime and role.</div><div id="koc-role-selected" class="panel muted">No candidate selected.</div><div id="koc-role-results"></div></div></div><div id="koc-tab-coverage" class="koc-tab-pane">' +
       '<div class="panel"><strong style="color:#d7b45a">TornStats member coverage</strong><div class="muted small" style="margin:5px 0">Check which current Torn faction members are on TornStats and verified. The member list comes directly from the official Torn faction API.</div><div class="row"><button class="gold" id="koc-coverage-scan">Scan faction</button><button id="koc-coverage-refresh">Refresh roster</button></div><div id="koc-coverage-status" class="status warn">Open the faction Members roster page, then scan.</div><div id="koc-coverage-results"></div></div>' +
       '</div>' +
       '<div class="footer">Version ' + VERSION + ' · Official Torn faction roster + TornStats CPR · Roster cache: 24 hours · CPR cache: 24 hours</div></div>';
@@ -700,6 +769,21 @@
         root.querySelectorAll('.koc-tab-pane').forEach(function (pane) { pane.classList.toggle('active', pane.id === 'koc-tab-' + tab); });
         root.querySelectorAll('[data-koc-tab]').forEach(function (item) { item.classList.toggle('gold', item === button); });
       });
+    });
+    populateRoleScanner();
+    root.querySelector('#koc-role-crime').addEventListener('change',populateRoleOptions);
+    root.querySelector('#koc-role-scan').addEventListener('click',function(){runRoleScan(false);});
+    root.querySelector('#koc-role-refresh').addEventListener('click',function(){runRoleScan(true);});
+    root.querySelector('#koc-role-results').addEventListener('click',function(event){
+      var button=event.target.closest('[data-koc-role-pick]');
+      if(!button)return;
+      var id=button.getAttribute('data-koc-role-pick');
+      var row=(state.rosterMembers||{})[id]||{};
+      var crime=document.getElementById('koc-role-crime').value;
+      var role=document.getElementById('koc-role-name').value;
+      var text='Selected candidate: '+(row.name||state.names[id]||('Member '+id))+' (ID '+id+') · '+crime+' · '+role+'. This is a manual selection only; no OC assignment was made.';
+      var selected=document.getElementById('koc-role-selected');
+      if(selected)selected.textContent=text;
     });
     root.querySelector('#koc-coverage-results').addEventListener('click', function (event) { var button = event.target.closest('[data-koc-export]'); if (button) exportCoverageList(button.getAttribute('data-koc-export')); });
     root.querySelector('#koc-export-squads').addEventListener('click', exportCompletedSquads);
